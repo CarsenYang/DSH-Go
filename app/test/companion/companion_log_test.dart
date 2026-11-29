@@ -255,6 +255,58 @@ void main() {
     expect(const CompanionLogEntry.her('周六晴，周日有雨。', messageId: 'a').rich, isFalse);
     // Light mode has no host reply to answer into: always plain.
     expect(const CompanionLogEntry.her('**周六**晴').rich, isFalse);
+    expect(const CompanionLogEntry.her('*小声*说', messageId: 'a').rich, isTrue);
+    expect(const CompanionLogEntry.her('_轻轻_地', messageId: 'a').rich, isTrue);
+    expect(const CompanionLogEntry.her('> 她说过的话', messageId: 'a').rich, isTrue);
+    expect(const CompanionLogEntry.her('2 * 3 = 6', messageId: 'a').rich, isFalse);
+  });
+
+  test('a code block of hers keeps its indents; her marks still come out', () {
+    final log = companionLogFromChat([
+      const AssistantChatItem(id: 'a1', text: '[动作:点头]这样写：\n\n```python\nif x:\n    print(x)\n```', reasoning: ''),
+    ]);
+    expect(log.single.rich, isTrue);
+    expect(log.single.text, contains('\n    print(x)'));
+    expect(log.single.text, isNot(contains('动作')));
+  });
+
+  testWidgets('narrowed, earlier history comes a page per tap, never on its own', (tester) async {
+    var loads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDarkTheme(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => CompanionLog(
+              entries: const [CompanionLogEntry.you('在吗')],
+              name: '小鲸',
+              onClose: () {},
+              layout: CompanionLogLayout.full,
+              history: loads + 1,
+              onLoadOlder: () async => setState(() => loads++),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    final before = loads;
+    await tester.tap(find.text('她看屏说的'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    expect(loads, before);
+    expect(find.text('没有找到相关的记录。'), findsOneWidget);
+    await tester.tap(find.text('加载更早的记录'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    expect(loads, before + 1);
   });
 
   Widget room(

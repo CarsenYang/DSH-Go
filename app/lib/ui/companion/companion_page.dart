@@ -64,6 +64,7 @@ import '../../state/workshop_catalog_state.dart' show WorkshopKindFilter, worksh
 import '../../usage/usage_stats.dart';
 import '../../state/artifacts.dart' show sessionArtifactsProvider;
 import '../chat/artifact_preview.dart' show PreviewHost;
+import '../chat/dsh_ui/dsh_ui_block.dart' show dshUiReplyChip;
 import '../chat/dsh_ui/dsh_ui_reply.dart' show dshUiStateFor;
 import '../chat/dsh_ui/dsh_ui_scope.dart';
 import '../chat/model_sheet.dart';
@@ -109,7 +110,7 @@ const _packRemovedKey = 'companion_pack_removed';
 const _hintDoneKey = 'companion_touch_hint_done';
 const _homeHintDoneKey = 'companion_home_hint_done';
 
-/// Her input's height and the gap over it: what the open log keeps clear.
+/// Her input's height before it is measured: what the open log keeps clear.
 const _composerRoom = 64.0;
 
 enum _Phase { checking, setup, stage, failed }
@@ -238,6 +239,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   /// A picture or file she sent, open over her room (a page of the chat's in
   /// a card of its own), so she stays in sight.
   Widget? _preview;
+
+  /// What is under the open log (her input, a question of her host's), as laid out.
+  double _bottomHeight = _composerRoom;
   ({(CompanionMemoryStore, int, int, String?, String) key, List<CompanionLogEntry> entries})? _savedLightLog;
   ({(CompanionMemoryStore, int, int, String?, String) key, List<({DateTime at, String text})> lines})?
   _savedScreenLines;
@@ -2424,9 +2428,11 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     return sources;
   }
 
-  Future<void> _send() async {
-    final raw = _input.text;
-    if (raw.trim().isEmpty || _attachment.preparing || !_attachment.isAttached) return;
+  Future<void> _send() => _submitLine(_input.text);
+
+  /// [raw] said in her room: typed, or a view of hers answered in her log.
+  Future<bool> _submitLine(String raw) async {
+    if (raw.trim().isEmpty || _attachment.preparing || !_attachment.isAttached) return false;
     final page = _assistantPage;
     final returnToApp = _assistantReturnToApp;
     _acted();
@@ -2435,7 +2441,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     if (_voice.active || _voice.cancelling) {
       final current = _currentRoom();
       await _voice.cancel();
-      if (!mounted || !current() || _attachment.preparing) return;
+      if (!mounted || !current() || _attachment.preparing) return false;
     }
     _notesSelectionRoutes.clear();
     _bubbleTimer?.cancel();
@@ -2444,13 +2450,14 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       _assistantPage = null;
       _assistantReturnToApp = false;
       _bubble = null;
-      _myLine = raw.trim();
+      _myLine = dshUiReplyChip(raw) ?? raw.trim();
       _lookupResults = const [];
       _notesResults = const [];
       _mapResults = const [];
     });
     _stage.command('mood', {'mood': 'thinking'});
     await _attachment.submit(raw, assistantPage: page, returnToApp: returnToApp);
+    return true;
   }
 
   /// 语音通话 with her: the call page over the room, her as its backdrop,
@@ -2633,6 +2640,12 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     setState(() => _preview = null);
   }
 
+  /// Only while the log is open: closed, her streaming words change it all the time.
+  void _onBottomHeight(double height) {
+    if (!mounted || !_logOpen || height == _bottomHeight) return;
+    setState(() => _bottomHeight = height);
+  }
+
   List<CompanionLogEntry> get _visibleLightEntries {
     List<CompanionLogEntry> read(List<CompanionLine> lines, {bool legacy = false, String? speaking}) => [
       for (final entry in companionLogFromLight(lines, speaking: speaking))
@@ -2719,6 +2732,10 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     if (!_phoneLog && !_light && id != null) {
       final chat = ref.watch(chatProvider(id));
       final controller = ref.read(chatProvider(id).notifier);
+      late final replies = {
+        for (final item in chat.items)
+          if (item is AssistantChatItem) item.id: item,
+      };
       // What she sent there opens over her room, and a view in it answers there.
       return MarkdownImageScope(
         sessionId: id,
@@ -2746,19 +2763,43 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             sessionId: id,
             bottomInset: bottomInset,
             onPortrait: _onPortrait,
-            richScope: (messageId, child) => DshUiScope(
-              sessionId: id,
-              messageId: messageId,
-              state: dshUiStateFor(
-                items: chat.items,
-                messageId: messageId,
-                running: chat.running,
-                pending: [for (final p in chat.pending) p.text],
-              ),
-              onReply: controller.send,
-              onAskResend: controller.send,
-              child: child,
-            ),
+            richScope: (entry, child) {
+              final reply = entry.messageId == null ? null : replies[entry.messageId];
+              final seq = entry.tool?.item.seq ?? reply?.seq;
+              // Its turn, as the chat finds it: images as they were then,
+              // though a later turn wrote the same path again.
+              final key = reply?.rowKey == null ? null : RegExp(r'^m([0-9]+)[.]').firstMatch(reply!.rowKey!);
+              int? turn = key == null ? null : int.tryParse(key.group(1)!);
+              if (turn == null && seq != null) {
+                for (final trace in chat.turns.reversed) {
+                  if (seq > trace.startSeq && (trace.endSeq == null || seq < trace.endSeq!)) {
+                    turn = trace.turn;
+                    break;
+                  }
+                }
+              }
+              var body = child;
+              if (reply != null && entry.tool == null) {
+                // A view of hers answered here is a line said in her room.
+                body = DshUiScope(
+                  sessionId: id,
+                  messageId: reply.id,
+                  state: dshUiStateFor(
+                    items: chat.items,
+                    messageId: reply.id,
+                    running: chat.running,
+                    pending: [for (final p in chat.pending) p.text],
+                  ),
+                  onReply: _submitLine,
+                  onAskResend: _submitLine,
+                  child: body,
+                );
+              }
+              if (turn == null) return body;
+              final known = ref.exists(sessionsProvider) ? ref.read(sessionsProvider).value : null;
+              final cwd = controller.header?.cwd ?? known?.where((session) => session.sessionId == id).firstOrNull?.cwd;
+              return MarkdownImageScope(sessionId: id, baseDir: cwd, turn: turn, child: body);
+            },
           ),
         ),
       );
@@ -4002,7 +4043,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
         Positioned.fill(
           child: CompanionLogTransition(
             child: _logOpen && showStage
-                ? _log(name, bottomInset: max(insets, padding.bottom) + companionEdge + _composerRoom)
+                ? _log(name, bottomInset: max(insets, padding.bottom) + companionEdge + _bottomHeight + 8)
                 : null,
           ),
         ),
@@ -4015,176 +4056,183 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             left: companionEdge,
             right: companionEdge,
             bottom: max(insets, padding.bottom + navSpace) + companionEdge,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Under the open log only her input stays: her words are in the
-                // log. Kept laid out, as her words still go on arriving there.
-                Visibility(
-                  visible: !_logOpen,
-                  maintainState: true,
-                  maintainAnimation: true,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Her invitation takes the hint's place while it's there.
-                      if (_showTouchHint && _bubble == null && !inviting)
-                        CompanionPill(icon: AppIcons.tip, label: l10n.companionTouchHint)
-                      else if (_showHomeHint && _bubble == null && !inviting)
-                        CompanionPill(icon: AppIcons.tip, label: l10n.companionTouchHintHome),
-                      if (_voiceNotice case final notice?) CompanionPill(icon: AppIcons.tip, label: notice),
-                      if (_agentPill case final pill?)
-                        CompanionPill(
-                          icon: AppIcons.conversations,
-                          label: pill.label,
-                          tone: const Color(0xFF9FD8F2),
-                          onTap: () {
-                            _acted();
-                            _openAgent(pill.sessionId);
-                          },
+            child: _Measured(
+              onHeight: _onBottomHeight,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Under the open log only her input stays: her words are in the
+                  // log. Kept laid out, as her words still go on arriving there.
+                  Visibility(
+                    visible: !_logOpen,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Her invitation takes the hint's place while it's there.
+                        if (_showTouchHint && _bubble == null && !inviting)
+                          CompanionPill(icon: AppIcons.tip, label: l10n.companionTouchHint)
+                        else if (_showHomeHint && _bubble == null && !inviting)
+                          CompanionPill(icon: AppIcons.tip, label: l10n.companionTouchHintHome),
+                        if (_voiceNotice case final notice?) CompanionPill(icon: AppIcons.tip, label: notice),
+                        if (_agentPill case final pill?)
+                          CompanionPill(
+                            icon: AppIcons.conversations,
+                            label: pill.label,
+                            tone: const Color(0xFF9FD8F2),
+                            onTap: () {
+                              _acted();
+                              _openAgent(pill.sessionId);
+                            },
+                          ),
+                        if (!_logOpen && !_light && chatId != null)
+                          CompanionAsk(key: ValueKey(chatId), sessionId: chatId),
+                        CompanionMyLine(text: _myLine),
+                        ValueListenableBuilder<String?>(
+                          valueListenable: _bubbleWords,
+                          builder: (_, words, _) => CompanionSpeech(
+                            text: words,
+                            textKey: _bubbleTextKey,
+                            onFrame: _queueReplyPresentation,
+                            error: _bubbleIsError,
+                            thinking: _sending || (_running && words == null),
+                            onPullBack: _openLog,
+                          ),
                         ),
-                      if (!_light && chatId != null) CompanionAsk(key: ValueKey(chatId), sessionId: chatId),
-                      CompanionMyLine(text: _myLine),
-                      ValueListenableBuilder<String?>(
-                        valueListenable: _bubbleWords,
-                        builder: (_, words, _) => CompanionSpeech(
-                          text: words,
-                          textKey: _bubbleTextKey,
-                          onFrame: _queueReplyPresentation,
-                          error: _bubbleIsError,
-                          thinking: _sending || (_running && words == null),
-                          onPullBack: _openLog,
+                        if (_bubble != null)
+                          for (final result in _lookupResults)
+                            CompanionPill(
+                              icon: AppIcons.search,
+                              label: l10n.companionLookupViewSources(result.placeName),
+                              onTap: () {
+                                if (_bubble == null || !_lookupResults.contains(result)) {
+                                  return;
+                                }
+                                _acted();
+                                unawaited(
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => CompanionTasksPage(memory: _memoryOwner!, taskId: result.taskId),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        if (_bubble != null)
+                          for (final id in _notesResults)
+                            CompanionPill(
+                              icon: AppIcons.document,
+                              label: l10n.companionNotesView,
+                              onTap: () {
+                                if (_bubble == null || !_notesResults.contains(id)) {
+                                  return;
+                                }
+                                _acted();
+                                unawaited(
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => CompanionTasksPage(memory: _memoryOwner!, taskId: id),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        if (_bubble != null)
+                          for (final id in _mapResults)
+                            CompanionPill(
+                              icon: AppIcons.plan,
+                              label: l10n.companionMapView,
+                              onTap: () {
+                                if (_bubble == null || !_mapResults.contains(id)) {
+                                  return;
+                                }
+                                _acted();
+                                unawaited(
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => CompanionTasksPage(memory: _memoryOwner!, taskId: id),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        // Erasing original words waits for the person's own tap.
+                        CompanionInvite(
+                          ticket: rawErase == null ? null : 'raw-erase-${rawErase.id}',
+                          mark: const Icon(AppIcons.delete, size: 20, color: Color(0xFFFFB4A8)),
+                          text: rawErase == null ? '' : _rawEraseQuestion(l10n, rawErase),
+                          accept: l10n.companionRawEraseYes,
+                          decline: l10n.companionRawEraseNo,
+                          remaining: rawEraseLeft,
+                          total: const Duration(minutes: 5),
+                          onAccept: () => _answerRawErase(rawErase, erase: true),
+                          onDecline: () => _answerRawErase(rawErase, erase: false),
                         ),
-                      ),
-                      if (_bubble != null)
-                        for (final result in _lookupResults)
-                          CompanionPill(
-                            icon: AppIcons.search,
-                            label: l10n.companionLookupViewSources(result.placeName),
-                            onTap: () {
-                              if (_bubble == null || !_lookupResults.contains(result)) {
-                                return;
-                              }
-                              _acted();
-                              unawaited(
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => CompanionTasksPage(memory: _memoryOwner!, taskId: result.taskId),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      if (_bubble != null)
-                        for (final id in _notesResults)
-                          CompanionPill(
-                            icon: AppIcons.document,
-                            label: l10n.companionNotesView,
-                            onTap: () {
-                              if (_bubble == null || !_notesResults.contains(id)) {
-                                return;
-                              }
-                              _acted();
-                              unawaited(
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => CompanionTasksPage(memory: _memoryOwner!, taskId: id),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      if (_bubble != null)
-                        for (final id in _mapResults)
-                          CompanionPill(
-                            icon: AppIcons.plan,
-                            label: l10n.companionMapView,
-                            onTap: () {
-                              if (_bubble == null || !_mapResults.contains(id)) {
-                                return;
-                              }
-                              _acted();
-                              unawaited(
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => CompanionTasksPage(memory: _memoryOwner!, taskId: id),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      // Erasing original words waits for the person's own tap.
-                      CompanionInvite(
-                        ticket: rawErase == null ? null : 'raw-erase-${rawErase.id}',
-                        mark: const Icon(AppIcons.delete, size: 20, color: Color(0xFFFFB4A8)),
-                        text: rawErase == null ? '' : _rawEraseQuestion(l10n, rawErase),
-                        accept: l10n.companionRawEraseYes,
-                        decline: l10n.companionRawEraseNo,
-                        remaining: rawEraseLeft,
-                        total: const Duration(minutes: 5),
-                        onAccept: () => _answerRawErase(rawErase, erase: true),
-                        onDecline: () => _answerRawErase(rawErase, erase: false),
-                      ),
-                      CompanionInvite(
-                        ticket: _adaptOffer == null || inviting || rawErase != null
-                            ? null
-                            : 'adapt-${_adaptOffer!.moc}',
-                        mark: const Icon(AppIcons.configure, size: 20, color: Color(0xFFFFD27A)),
-                        text: l10n.companionAdaptOffer,
-                        accept: l10n.companionAdaptOfferYes,
-                        decline: l10n.companionAdaptOfferNo,
-                        onAccept: () => unawaited(_answerAdaptOffer(yes: true)),
-                        onDecline: () => unawaited(_answerAdaptOffer(yes: false)),
-                      ),
-                      CompanionInvite(
-                        ticket: inviting && rawErase == null ? invite.ticket.id : null,
-                        text: l10n.companionInviteRest,
-                        accept: l10n.companionInviteAccept,
-                        decline: l10n.companionInviteDecline,
-                        remaining: inviteLeft,
-                        total: const Duration(milliseconds: CompanionInitiativeRules.promptMs),
-                        onAccept: () => _answerInvite(yes: true),
-                        onDecline: () => _answerInvite(yes: false),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
+                        CompanionInvite(
+                          ticket: _adaptOffer == null || inviting || rawErase != null
+                              ? null
+                              : 'adapt-${_adaptOffer!.moc}',
+                          mark: const Icon(AppIcons.configure, size: 20, color: Color(0xFFFFD27A)),
+                          text: l10n.companionAdaptOffer,
+                          accept: l10n.companionAdaptOfferYes,
+                          decline: l10n.companionAdaptOfferNo,
+                          onAccept: () => unawaited(_answerAdaptOffer(yes: true)),
+                          onDecline: () => unawaited(_answerAdaptOffer(yes: false)),
+                        ),
+                        CompanionInvite(
+                          ticket: inviting && rawErase == null ? invite.ticket.id : null,
+                          text: l10n.companionInviteRest,
+                          accept: l10n.companionInviteAccept,
+                          decline: l10n.companionInviteDecline,
+                          remaining: inviteLeft,
+                          total: const Duration(milliseconds: CompanionInitiativeRules.promptMs),
+                          onAccept: () => _answerInvite(yes: true),
+                          onDecline: () => _answerInvite(yes: false),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ),
                   ),
-                ),
-                if (_assistantPage != null)
-                  InputChip(
-                    label: Text(l10n.companionAssistantPageAttached),
-                    onDeleted: () => setState(() => _assistantPage = null),
+                  // Her host asking for a go-ahead or an answer stays in reach over the
+                  // open log: the turn waits on it.
+                  if (_logOpen && !_light && chatId != null) CompanionAsk(key: ValueKey(chatId), sessionId: chatId),
+                  if (_assistantPage != null)
+                    InputChip(
+                      label: Text(l10n.companionAssistantPageAttached),
+                      onDeleted: () => setState(() => _assistantPage = null),
+                    ),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _input,
+                    builder: (context, value, _) => CompanionComposer(
+                      // Reaching for the keyboard is not talking over her: she finishes
+                      // her sentence; sending (or the microphone) is what stops her.
+                      // While she voices a memory follow-up, acting would withdraw it
+                      // and cut her off, so typing only marks that the person is here.
+                      onUserInput: () => _memoryFollowupTicket == null ? _acted() : _observeLateUse(interaction: true),
+                      input: _input,
+                      focus: _focus,
+                      hint: l10n.companionInputHint(name),
+                      running: _running,
+                      busy: _sending,
+                      listening: _voice.active,
+                      voiceAvailable: _voice.available,
+                      onSend: _send,
+                      onStop: _stop,
+                      onCall: _openCall,
+                      onVoice: () {
+                        // Reaching for the microphone is already doing something.
+                        _acted();
+                        // Her voice off before the microphone opens.
+                        _hush();
+                        _voice.active ? _voice.stop() : _voice.start();
+                      },
+                    ),
                   ),
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: _input,
-                  builder: (context, value, _) => CompanionComposer(
-                    // Reaching for the keyboard is not talking over her: she finishes
-                    // her sentence; sending (or the microphone) is what stops her.
-                    // While she voices a memory follow-up, acting would withdraw it
-                    // and cut her off, so typing only marks that the person is here.
-                    onUserInput: () => _memoryFollowupTicket == null ? _acted() : _observeLateUse(interaction: true),
-                    input: _input,
-                    focus: _focus,
-                    hint: l10n.companionInputHint(name),
-                    running: _running,
-                    busy: _sending,
-                    listening: _voice.active,
-                    voiceAvailable: _voice.available,
-                    onSend: _send,
-                    onStop: _stop,
-                    onCall: _openCall,
-                    onVoice: () {
-                      // Reaching for the microphone is already doing something.
-                      _acted();
-                      // Her voice off before the microphone opens.
-                      _hush();
-                      _voice.active ? _voice.stop() : _voice.start();
-                    },
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
       ],
@@ -4702,5 +4750,34 @@ class _AdaptSheetState extends State<_AdaptSheet> {
         ),
       ),
     );
+  }
+}
+
+/// Says its child's height after a layout that changed it.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasured(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  _RenderMeasured(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _said;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _said) return;
+    _said = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
   }
 }

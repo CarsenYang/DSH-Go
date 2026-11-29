@@ -21,6 +21,7 @@ import '../../companion/companion_reply.dart';
 import '../../l10n/l10n.dart';
 import '../../state/app_notes.dart';
 import '../../state/artifacts.dart' show TurnArtifacts;
+import '../chat/dsh_ui/dsh_ui_block.dart' show dshUiReplyChip;
 import '../chat/render/markdown_body.dart';
 import '../chat/tool_view.dart';
 import '../chat/widgets/artifact_card.dart' show ArtifactCard;
@@ -39,9 +40,11 @@ const companionLogHerTone = Color(0xFFFF9DB5);
 const companionLogYouTone = Color(0xFF9FD8F2);
 
 /// Markdown the chat draws differently from plain words: images, code, lists,
-/// headings, tables, emphasis, links, folds, formulas, views.
+/// headings, quotes, tables, emphasis, links, folds, formulas, views.
 final _richMarkdown = RegExp(
-  r'!\[|```|^\s{0,3}(?:[-*+]|\d+[.)])\s|^\s{0,3}#{1,6}\s|^\s*\|.*\|\s*$|\*\*|__|`[^`\n]|\[[^\]\n]+\]\(|<details|\$\$|^\s*\{',
+  r'!\[|```|^\s{0,3}(?:[-*+]|\d+[.)])\s|^\s{0,3}#{1,6}\s|^\s{0,3}>|^\s*\|.*\|\s*$|\*\*|__|~~|`[^`\n]|'
+  r'(?<![*\w])\*(?![\s*])[^*\n]*[^\s*]\*(?![*\w])|(?<![_\w])_(?![\s_])[^_\n]*[^\s_]_(?![_\w])|'
+  r'\[[^\]\n]+\]\(|<details|\$\$|^\s*\{',
   multiLine: true,
 );
 
@@ -236,7 +239,8 @@ CompanionLogEntry? _entryOf(ChatItem item, Map<String, String> emotions, Map<Str
   switch (item) {
     case UserChatItem(:final text, :final time):
       final said = companionSaidText(withoutAppNotes(text));
-      return said.isEmpty ? null : CompanionLogEntry.you(said, at: time);
+      // A view of hers answered: what was picked, as the chat shows it.
+      return said.isEmpty ? null : CompanionLogEntry.you(dshUiReplyChip(said) ?? said, at: time);
     case AssistantChatItem(:final id, :final text, :final streaming, :final time):
       return _her(text, emotions, actions, streaming: streaming, messageId: id, at: time);
     case ToolChatItem():
@@ -261,12 +265,21 @@ CompanionLogEntry? _her(
   DateTime? at,
 }) {
   final words = parseCompanionReply(text, streaming: streaming, emotions: emotions, actions: actions).words;
-  return words.isEmpty ? null : CompanionLogEntry.her(words, messageId: messageId, at: at);
+  if (words.isEmpty) return null;
+  if (messageId == null) return CompanionLogEntry.her(words, at: at);
+  // Drawn as Markdown, it keeps its own spacing (a code block's indents): only
+  // her marks come out, as in the main chat.
+  final markup = companionWithoutMarks(text, streaming: streaming);
+  return CompanionLogEntry.her(_richMarkdown.hasMatch(markup) ? markup : words, messageId: messageId, at: at);
 }
 
-/// Wraps a rich reply of hers (by its message id) in what its views need to
-/// answer: the room's conversation.
-typedef CompanionLogRichScope = Widget Function(String messageId, Widget child);
+/// Wraps what of hers the chat would draw (a rich reply, a tool's images) in
+/// what it needs there: its turn, for images as they were then, and for a
+/// reply's views, the room's conversation to answer into.
+typedef CompanionLogRichScope = Widget Function(CompanionLogEntry entry, Widget child);
+
+Widget _scoped(CompanionLogRichScope? scope, CompanionLogEntry entry, Widget child) =>
+    scope?.call(entry, child) ?? child;
 
 /// The backlog. [onLoadOlder] is there while there is more to fetch (full
 /// mode), and [history] counts what has been fetched (every item, shown or
@@ -411,9 +424,13 @@ class _CompanionLogState extends State<CompanionLog> {
   /// A log too short to scroll never scrolls near its top: look after layout.
   /// One with nothing to show yet has no list at all: fetch on.
   void _fillUp() {
-    if (!mounted || _stalled) return;
+    if (!mounted || _stalled || _narrowed) return;
     if (widget.entries.isEmpty || (_scroll.hasClients && _scroll.position.extentAfter < 240)) unawaited(_load());
   }
+
+  /// A filter or a search is on: earlier history comes a page per tap, not on
+  /// its own (a rare match would otherwise fetch the whole conversation).
+  bool get _narrowed => _filter != CompanionLogFilter.all || _query.trim().isNotEmpty;
 
   /// What the filter and the search leave; the entries themselves when neither is on.
   List<CompanionLogEntry> get _shown {
@@ -448,13 +465,15 @@ class _CompanionLogState extends State<CompanionLog> {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final entries = _shown;
-    final narrowed = !identical(entries, widget.entries);
-    final older = !narrowed && (widget.onLoadOlder != null || widget.loadingOlder);
+    final narrowed = _narrowed;
+    final older = widget.onLoadOlder != null || widget.loadingOlder;
+    // Asked for by tap: narrowed, or after a fetch that brought nothing.
+    final byTap = narrowed || _stalled;
     if (entries.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: older && !_stalled
+          child: older && !byTap || widget.loadingOlder
               ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -472,7 +491,7 @@ class _CompanionLogState extends State<CompanionLog> {
     }
     final rows = _rowsOf(entries, fold: fold, stamps: stamps);
     return NotificationListener<ScrollNotification>(
-      onNotification: older ? _onScroll : null,
+      onNotification: older && !narrowed ? _onScroll : null,
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (rect) => const LinearGradient(
@@ -488,7 +507,7 @@ class _CompanionLogState extends State<CompanionLog> {
           itemCount: rows.length + (older ? 1 : 0),
           itemBuilder: (context, index) {
             if (index == rows.length) {
-              if (_stalled && !widget.loadingOlder) {
+              if (byTap && !widget.loadingOlder) {
                 return Center(
                   child: TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
                 );
@@ -552,6 +571,7 @@ class _CompanionLogState extends State<CompanionLog> {
         first: row.first,
         open: open,
         onToggle: () => setState(() => open ? _opened.remove(steps.first) : _opened.add(steps.first)),
+        richScope: widget.richScope,
       );
     } else {
       child = _LogLine(
@@ -1060,12 +1080,13 @@ class _Stamp extends StatelessWidget {
 /// A run of what she did, one line until opened. Images any of it brought
 /// back stay in sight either way.
 class _Steps extends StatelessWidget {
-  const _Steps({required this.steps, required this.first, required this.open, required this.onToggle});
+  const _Steps({required this.steps, required this.first, required this.open, required this.onToggle, this.richScope});
 
   final List<CompanionLogEntry> steps;
   final bool first;
   final bool open;
   final VoidCallback onToggle;
+  final CompanionLogRichScope? richScope;
 
   @override
   Widget build(BuildContext context) {
@@ -1110,7 +1131,7 @@ class _Steps extends StatelessWidget {
             if (step.tool case final tool?)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: ToolImages(view: tool),
+                child: _scoped(richScope, step, ToolImages(view: tool)),
               ),
         ],
       ),
@@ -1119,11 +1140,12 @@ class _Steps extends StatelessWidget {
 }
 
 class _Narration extends StatelessWidget {
-  const _Narration({required this.entry, required this.first, this.images = true});
+  const _Narration({required this.entry, required this.first, this.images = true, this.richScope});
 
   final CompanionLogEntry entry;
   final bool first;
   final bool images;
+  final CompanionLogRichScope? richScope;
 
   @override
   Widget build(BuildContext context) {
@@ -1149,7 +1171,7 @@ class _Narration extends StatelessWidget {
           if (images && entry.tool != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: ToolImages(view: entry.tool!),
+              child: _scoped(richScope, entry, ToolImages(view: entry.tool!)),
             ),
         ],
       ),
@@ -1186,7 +1208,7 @@ class _LogLine extends StatelessWidget {
     final gap = first ? 0.0 : (named ? 22.0 : 10.0);
     switch (entry.speaker) {
       case CompanionLogSpeaker.narration:
-        return _Narration(entry: entry, first: first);
+        return _Narration(entry: entry, first: first, richScope: richScope);
       case CompanionLogSpeaker.files:
         final id = sessionId;
         return Padding(
@@ -1217,7 +1239,7 @@ class _LogLine extends StatelessWidget {
     final Widget words;
     if (entry.rich) {
       final body = MarkdownBody(text: entry.text, selectable: false, repairBareViews: true, replyTypography: true);
-      words = richScope?.call(entry.messageId!, body) ?? body;
+      words = _scoped(richScope, entry, body);
     } else {
       words = SelectableText(
         entry.text,

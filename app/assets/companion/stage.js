@@ -1926,6 +1926,11 @@
     canvas.width = width;
     canvas.height = height;
     model?.setRenderTargetSize(width, height);
+    // Her window was framed for the old shape.
+    if (placeMode === 'portrait') {
+      placeTarget = placeTargetFor();
+      if (REDUCED) Object.assign(placed, placeTarget);
+    }
   }
 
   function drawCharacter(view) {
