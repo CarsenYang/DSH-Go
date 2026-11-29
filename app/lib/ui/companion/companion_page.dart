@@ -2771,18 +2771,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             richScope: (entry, child) {
               final reply = entry.messageId == null ? null : replies[entry.messageId];
               final seq = entry.tool?.item.seq ?? reply?.seq;
-              // Its turn, as the chat finds it: images as they were then,
-              // though a later turn wrote the same path again.
-              final key = reply?.rowKey == null ? null : RegExp(r'^m([0-9]+)[.]').firstMatch(reply!.rowKey!);
-              int? turn = key == null ? null : int.tryParse(key.group(1)!);
-              if (turn == null && seq != null) {
-                for (final trace in chat.turns.reversed) {
-                  if (seq > trace.startSeq && (trace.endSeq == null || seq < trace.endSeq!)) {
-                    turn = trace.turn;
-                    break;
-                  }
-                }
-              }
+              // Its turn: images as they were then, though a later turn
+              // wrote the same path again.
+              final turn = companionLogTurnOf(chat.turns, seq: seq, rowKey: reply?.rowKey);
               var body = child;
               if (reply != null && entry.tool == null) {
                 // A view of hers answered here is a line said in her room.

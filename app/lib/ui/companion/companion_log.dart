@@ -292,6 +292,19 @@ typedef CompanionLogRichScope = Widget Function(CompanionLogEntry entry, Widget 
 Widget _scoped(CompanionLogRichScope? scope, CompanionLogEntry entry, Widget child) =>
     scope?.call(entry, child) ?? child;
 
+/// The turn a reply or tool call of the host conversation belongs to, as the
+/// chat finds it: from its stable row key (`m<turn>.…`, which holds in a
+/// partial page of history too), else from where its [seq] falls in [turns].
+int? companionLogTurnOf(List<TurnTrace> turns, {int? seq, String? rowKey}) {
+  final key = rowKey == null ? null : RegExp(r'^m([0-9]+)[.]').firstMatch(rowKey);
+  if (key != null) return int.tryParse(key.group(1)!);
+  if (seq == null) return null;
+  for (final trace in turns.reversed) {
+    if (seq > trace.startSeq && (trace.endSeq == null || seq < trace.endSeq!)) return trace.turn;
+  }
+  return null;
+}
+
 /// The backlog. [onLoadOlder] is there while there is more to fetch (full
 /// mode), and [history] counts what has been fetched (every item, shown or
 /// not), so a fetch that brought nothing can be told from one that brought only

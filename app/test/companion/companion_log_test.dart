@@ -8,6 +8,7 @@ import 'package:dsh_app/ui/companion/companion_log.dart';
 import 'package:dsh_app/ui/theme/app_theme.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -263,6 +264,51 @@ void main() {
     expect(const CompanionLogEntry.her(r'面积是 \(x^2\)', messageId: 'a').rich, isTrue);
     expect(const CompanionLogEntry.her(r'面积是 $x^2$', messageId: 'a').rich, isTrue);
     expect(const CompanionLogEntry.her(r'这个 $5，那个 $10 就够了', messageId: 'a').rich, isFalse);
+  });
+
+  test('two turns writing the same picture: each reply or tool call reads its own turn', () {
+    final turns = [
+      TurnTrace(turn: 1, startSeq: 0, start: DateTime.utc(2026, 11, 29), spans: const [], endSeq: 5),
+      TurnTrace(turn: 2, startSeq: 6, start: DateTime.utc(2026, 11, 29), spans: const [], endSeq: 12),
+    ];
+    expect(companionLogTurnOf(turns, seq: 3), 1);
+    expect(companionLogTurnOf(turns, seq: 8), 2);
+    // A partial page of history, its turns not fetched: the row key still says.
+    expect(companionLogTurnOf(const [], rowKey: 'm1.a1'), 1);
+    expect(companionLogTurnOf(turns, seq: 3, rowKey: 'm2.a2'), 2);
+    expect(companionLogTurnOf(turns, seq: 30), isNull);
+  });
+
+  testWidgets('a rich reply of hers is drawn inside the room\'s scope, by its message', (tester) async {
+    final scoped = <String?>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildDarkTheme(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CompanionLog(
+              entries: const [
+                CompanionLogEntry.her('看这张：\n\n**西湖**', messageId: 'a1'),
+                CompanionLogEntry.her('好呀。', messageId: 'a2'),
+              ],
+              name: '小鲸',
+              onClose: () {},
+              layout: CompanionLogLayout.half,
+              richScope: (entry, child) {
+                scoped.add(entry.messageId);
+                return child;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Plain words need no scope; the reply drawn as the chat draws it gets its own.
+    expect(scoped.toSet(), {'a1'});
   });
 
   test('the last turn keeps its files ahead of what she said about the screen after it', () {
