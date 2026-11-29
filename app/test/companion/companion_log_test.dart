@@ -2,6 +2,7 @@ import 'package:dsh_app/companion/companion_light.dart';
 import 'package:dsh_app/companion/companion_reply.dart';
 import 'package:dsh_app/l10n/gen/app_localizations.dart';
 import 'package:dsh_app/state/app_notes.dart';
+import 'package:dsh_app/state/artifacts.dart';
 import 'package:dsh_app/ui/companion/companion_chrome.dart';
 import 'package:dsh_app/ui/companion/companion_log.dart';
 import 'package:dsh_app/ui/theme/app_theme.dart';
@@ -215,5 +216,112 @@ void main() {
     }
     expect(loads, 3);
     expect(find.text('加载更早的记录'), findsNothing);
+  });
+
+  test('files go after the turn that left them; what she said about the screen is marked', () {
+    final group = TurnArtifacts(
+      turn: 1,
+      endSeq: 5,
+      files: const [Artifact(path: '/w/周报.md', origin: ArtifactOrigin.delivered, turn: 1)],
+    );
+    final log = companionLogFromChat(
+      [
+        UserChatItem(seq: 1, time: DateTime.utc(2026, 11, 29, 12), text: '周报发我', images: const [], files: const []),
+        AssistantChatItem(id: 'a1', seq: 4, time: DateTime.utc(2026, 11, 29, 12, 1), text: '喏，按上周的改好了。', reasoning: ''),
+        UserChatItem(seq: 6, time: DateTime.utc(2026, 11, 29, 13), text: '谢谢', images: const [], files: const []),
+      ],
+      asides: [(at: DateTime.utc(2026, 11, 29, 12, 30), text: '这家火锅看着好辣')],
+      artifacts: [group],
+    );
+    expect(log.map((e) => e.speaker), [
+      CompanionLogSpeaker.you,
+      CompanionLogSpeaker.her,
+      CompanionLogSpeaker.files,
+      CompanionLogSpeaker.her,
+      CompanionLogSpeaker.you,
+    ]);
+    expect(log[1].messageId, 'a1');
+    expect(log[1].rich, isFalse);
+    expect(log[2].files, same(group));
+    expect(log[2].text, '周报.md');
+    expect(log[2].media, isTrue);
+    expect(log[3].screen, isTrue);
+    expect(log[3].at, DateTime.utc(2026, 11, 29, 12, 30));
+  });
+
+  test('a reply with Markdown reads as the chat reads it; plain words stay plain', () {
+    expect(const CompanionLogEntry.her('**周六**晴', messageId: 'a').rich, isTrue);
+    expect(const CompanionLogEntry.her('看：\n\n![图](a.png)', messageId: 'a').media, isTrue);
+    expect(const CompanionLogEntry.her('周六晴，周日有雨。', messageId: 'a').rich, isFalse);
+    // Light mode has no host reply to answer into: always plain.
+    expect(const CompanionLogEntry.her('**周六**晴').rich, isFalse);
+  });
+
+  Widget room(
+    List<CompanionLogEntry> entries, {
+    CompanionLogLayout layout = CompanionLogLayout.half,
+    VoidCallback? onExpand,
+  }) => MaterialApp(
+    theme: buildDarkTheme(),
+    localizationsDelegates: L10n.localizationsDelegates,
+    supportedLocales: L10n.supportedLocales,
+    locale: const Locale('zh'),
+    home: Scaffold(
+      body: CompanionLog(entries: entries, name: '小鲸', onClose: () {}, layout: layout, onExpand: onExpand),
+    ),
+  );
+
+  testWidgets('the half log folds what she did into one line until opened, and its handle opens the whole log', (
+    tester,
+  ) async {
+    var expanded = 0;
+    await tester.pumpWidget(
+      room(const [
+        CompanionLogEntry.you('周末去哪'),
+        CompanionLogEntry.did('查了  天气'),
+        CompanionLogEntry.did('查了  人流'),
+        CompanionLogEntry.her('西湖边人少一点。'),
+      ], onExpand: () => expanded++),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('查了  人流'), findsOneWidget);
+    expect(find.text('查了  天气'), findsNothing);
+    expect(find.text('2 步'), findsOneWidget);
+    await tester.tap(find.text('查了  人流'));
+    await tester.pumpAndSettle();
+    expect(find.text('查了  天气'), findsOneWidget);
+    expect(find.text('查了  人流'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('展开聊天记录'));
+    expect(expanded, 1);
+  });
+
+  testWidgets('the full log narrows to what she said about the screen, and to what is searched', (tester) async {
+    await tester.pumpWidget(
+      room(const [
+        CompanionLogEntry.you('在吗'),
+        CompanionLogEntry.her('在呀。'),
+        CompanionLogEntry.her('这家火锅看着好辣', screen: true),
+      ], layout: CompanionLogLayout.full),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('在呀。'), findsOneWidget);
+    await tester.tap(find.text('她看屏说的'));
+    await tester.pumpAndSettle();
+    expect(find.text('在呀。'), findsNothing);
+    expect(find.text('这家火锅看着好辣'), findsOneWidget);
+    expect(find.textContaining('看屏'), findsWidgets);
+
+    await tester.tap(find.text('全部'));
+    await tester.tap(find.bySemanticsLabel('搜索聊天记录'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '在');
+    await tester.pumpAndSettle();
+    expect(find.text('在吗'), findsOneWidget);
+    expect(find.text('在呀。'), findsOneWidget);
+    expect(find.text('这家火锅看着好辣'), findsNothing);
+    await tester.enterText(find.byType(TextField), '没说过的话');
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到相关的记录。'), findsOneWidget);
   });
 }

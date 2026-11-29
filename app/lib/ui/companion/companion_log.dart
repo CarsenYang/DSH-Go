@@ -1,8 +1,14 @@
 // 伙伴小屋's backlog: everything said in this room, read like the log of a visual
-// novel, over her instead of on another page. Her lines carry her name, the
-// person's carry 你, and in full mode what she did on the host shows as a quiet
-// line of narration between them. Newest at the bottom; scrolling up reads back,
-// and in full mode reaching the top fetches what came before.
+// novel. Her lines carry her name, the person's carry 你, and in full mode what
+// she did on the host shows as quiet narration between them, a run of it folded
+// to one line. Newest at the bottom; scrolling up reads back, and in full mode
+// reaching the top fetches what came before.
+//
+// In her room it is a drawer that keeps her in sight: half the screen with her
+// above it ([CompanionLogLayout.half]), or all of it with her in a little window
+// at the top ([CompanionLogLayout.full]). What she sent reads there as the chat
+// reads it (Markdown, images, views to answer, files) and opens over her room.
+// The tavern keeps the whole-screen veil ([CompanionLogLayout.page]).
 
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
@@ -14,7 +20,11 @@ import '../../companion/companion_light.dart';
 import '../../companion/companion_reply.dart';
 import '../../l10n/l10n.dart';
 import '../../state/app_notes.dart';
+import '../../state/artifacts.dart' show TurnArtifacts;
+import '../chat/render/markdown_body.dart';
 import '../chat/tool_view.dart';
+import '../chat/widgets/artifact_card.dart' show ArtifactCard;
+import '../chat/widgets/tool_images.dart' show ToolImages;
 import '../theme/app_icons.dart';
 import '../theme/motion.dart';
 import '../theme/semantic_colors.dart';
@@ -28,17 +38,53 @@ const companionLogHerTone = Color(0xFFFF9DB5);
 /// The person's colour in the log: the light water blue of the room's pills.
 const companionLogYouTone = Color(0xFF9FD8F2);
 
+/// Markdown the chat draws differently from plain words: images, code, lists,
+/// headings, tables, emphasis, links, folds, formulas, views.
+final _richMarkdown = RegExp(
+  r'!\[|```|^\s{0,3}(?:[-*+]|\d+[.)])\s|^\s{0,3}#{1,6}\s|^\s*\|.*\|\s*$|\*\*|__|`[^`\n]|\[[^\]\n]+\]\(|<details|\$\$|^\s*\{',
+  multiLine: true,
+);
+
 /// One line of the log.
 @immutable
 class CompanionLogEntry {
-  const CompanionLogEntry.her(this.text, {this.who, this.tone}) : speaker = CompanionLogSpeaker.her, code = false;
-  const CompanionLogEntry.you(this.text) : speaker = CompanionLogSpeaker.you, code = false, who = null, tone = null;
+  const CompanionLogEntry.her(this.text, {this.who, this.tone, this.messageId, this.at, this.screen = false})
+    : speaker = CompanionLogSpeaker.her,
+      code = false,
+      tool = null,
+      files = null;
+
+  const CompanionLogEntry.you(this.text, {this.at})
+    : speaker = CompanionLogSpeaker.you,
+      code = false,
+      who = null,
+      tone = null,
+      messageId = null,
+      screen = false,
+      tool = null,
+      files = null;
 
   /// What she did, not said: [text] is the verb and what it was done to.
-  const CompanionLogEntry.did(this.text, {this.code = false})
+  const CompanionLogEntry.did(this.text, {this.code = false, this.tool})
     : speaker = CompanionLogSpeaker.narration,
       who = null,
-      tone = null;
+      tone = null,
+      messageId = null,
+      at = null,
+      screen = false,
+      files = null;
+
+  /// Files a turn of hers left on the host; [text] is their names.
+  CompanionLogEntry.files(TurnArtifacts this.files)
+    : speaker = CompanionLogSpeaker.files,
+      text = files.files.map((file) => file.name).join('、'),
+      code = false,
+      who = null,
+      tone = null,
+      messageId = null,
+      at = null,
+      screen = false,
+      tool = null;
 
   final CompanionLogSpeaker speaker;
   final String text;
@@ -51,6 +97,28 @@ class CompanionLogEntry {
   final String? who;
   final Color? tone;
 
+  /// Her reply in the host conversation it came from (full mode): it reads as
+  /// the chat reads it, and a view in it answers there.
+  final String? messageId;
+
+  /// When it was said, when known: the full log marks the long pauses.
+  final DateTime? at;
+
+  /// Something she said about the screen.
+  final bool screen;
+
+  /// What she used, when it brought images back.
+  final ToolView? tool;
+
+  final TurnArtifacts? files;
+
+  /// More than words: drawn as the chat draws it.
+  bool get rich => messageId != null && _richMarkdown.hasMatch(text);
+
+  /// Something to look at (the log's 图片和文件).
+  bool get media => files != null || tool != null || (messageId != null && text.contains('!['));
+
+  // Two entries are the same when they read the same.
   @override
   bool operator ==(Object other) =>
       other is CompanionLogEntry &&
@@ -67,7 +135,13 @@ class CompanionLogEntry {
   String toString() => '${speaker.name}: $text';
 }
 
-enum CompanionLogSpeaker { her, you, narration }
+enum CompanionLogSpeaker { her, you, narration, files }
+
+/// How the log sits: the tavern's whole-screen veil, or her room's drawer at
+/// half or full height.
+enum CompanionLogLayout { page, half, full }
+
+enum CompanionLogFilter { all, media, screen }
 
 /// The log of a light conversation, kept on this phone. Her marks are taken
 /// out; so is the aside the page put in front of the person's lines.
@@ -89,12 +163,14 @@ List<CompanionLogEntry> companionLogFromLight(
 /// The log of her full-mode session: what the person said, what she said, and
 /// what she used on the host in between. [asides] are what she said about the
 /// screen (kept on this phone, oldest first), each before the first turn that
-/// came after it; [olderToCome] while earlier turns are still to be fetched.
+/// came after it; [artifacts], the files her turns left, each after its turn;
+/// [olderToCome] while earlier turns are still to be fetched.
 List<CompanionLogEntry> companionLogFromChat(
   List<ChatItem> items, {
   Map<String, String> emotions = const {},
   Map<String, String> actions = const {},
   List<({DateTime at, String text})> asides = const [],
+  List<TurnArtifacts> artifacts = const [],
   bool olderToCome = false,
 }) {
   // Items don't change once made (an update is a new item), so what one reads
@@ -111,7 +187,18 @@ List<CompanionLogEntry> companionLogFromChat(
   final out = <CompanionLogEntry>[];
   var aside = 0;
   var timed = false;
+  // Files of turns before the earliest one fetched wait for that turn.
+  var file = 0;
+  if (olderToCome) {
+    final first = items.map(_seqOf).nonNulls.firstOrNull;
+    final at = first == null ? -1 : artifacts.indexWhere((group) => group.endSeq >= first);
+    file = at < 0 ? artifacts.length : at;
+  }
   for (final item in items) {
+    final seq = _seqOf(item);
+    while (seq != null && file < artifacts.length && artifacts[file].endSeq < seq) {
+      out.add(CompanionLogEntry.files(artifacts[file++]));
+    }
     final at = switch (item) {
       UserChatItem(:final time) => time,
       AssistantChatItem(:final time) => time,
@@ -120,14 +207,17 @@ List<CompanionLogEntry> companionLogFromChat(
     while (at != null && aside < asides.length && asides[aside].at.isBefore(at)) {
       final line = asides[aside++];
       // Older than every turn fetched so far: it waits for the turns around it.
-      if (timed || !olderToCome) out.add(CompanionLogEntry.her(line.text));
+      if (timed || !olderToCome) out.add(CompanionLogEntry.her(line.text, at: line.at, screen: true));
     }
     if (at != null) timed = true;
     final kept = _read[item] ??= [?_entryOf(item, emotions, actions)];
     out.addAll(kept);
   }
   for (final line in asides.skip(aside)) {
-    out.add(CompanionLogEntry.her(line.text));
+    out.add(CompanionLogEntry.her(line.text, at: line.at, screen: true));
+  }
+  for (final group in artifacts.skip(file)) {
+    out.add(CompanionLogEntry.files(group));
   }
   return out;
 }
@@ -135,19 +225,27 @@ List<CompanionLogEntry> companionLogFromChat(
 Expando<List<CompanionLogEntry>> _read = Expando();
 int? _readLabels;
 
+int? _seqOf(ChatItem item) => switch (item) {
+  UserChatItem(:final seq) => seq,
+  AssistantChatItem(:final seq) => seq,
+  ToolChatItem(:final seq) => seq,
+  _ => null,
+};
+
 CompanionLogEntry? _entryOf(ChatItem item, Map<String, String> emotions, Map<String, String> actions) {
   switch (item) {
-    case UserChatItem(:final text):
+    case UserChatItem(:final text, :final time):
       final said = companionSaidText(withoutAppNotes(text));
-      return said.isEmpty ? null : CompanionLogEntry.you(said);
-    case AssistantChatItem(:final text, :final streaming):
-      return _her(text, emotions, actions, streaming: streaming);
+      return said.isEmpty ? null : CompanionLogEntry.you(said, at: time);
+    case AssistantChatItem(:final id, :final text, :final streaming, :final time):
+      return _her(text, emotions, actions, streaming: streaming, messageId: id, at: time);
     case ToolChatItem():
       final view = ToolView.of(item);
       final subject = view.summary.trim();
       return CompanionLogEntry.did(
         subject.isEmpty ? view.verb : '${view.verb}  $subject',
         code: subject.isNotEmpty && view.summaryIsCode,
+        tool: view.hasImages ? view : null,
       );
     default:
       return null;
@@ -159,16 +257,22 @@ CompanionLogEntry? _her(
   Map<String, String> emotions,
   Map<String, String> actions, {
   bool streaming = false,
+  String? messageId,
+  DateTime? at,
 }) {
   final words = parseCompanionReply(text, streaming: streaming, emotions: emotions, actions: actions).words;
-  return words.isEmpty ? null : CompanionLogEntry.her(words);
+  return words.isEmpty ? null : CompanionLogEntry.her(words, messageId: messageId, at: at);
 }
 
-/// The backlog over the room. [onLoadOlder] is there while there is more to
-/// fetch (full mode), and [history] counts what has been fetched (every item,
-/// shown or not), so a fetch that brought nothing can be told from one that
-/// brought only what the log leaves out. [onOpenChat] when the conversation
-/// also lives in the main chat, for its tool details.
+/// Wraps a rich reply of hers (by its message id) in what its views need to
+/// answer: the room's conversation.
+typedef CompanionLogRichScope = Widget Function(String messageId, Widget child);
+
+/// The backlog. [onLoadOlder] is there while there is more to fetch (full
+/// mode), and [history] counts what has been fetched (every item, shown or
+/// not), so a fetch that brought nothing can be told from one that brought only
+/// what the log leaves out. [onOpenChat] when the conversation also lives in
+/// the main chat, for its tool details.
 class CompanionLog extends StatefulWidget {
   const CompanionLog({
     super.key,
@@ -182,6 +286,14 @@ class CompanionLog extends StatefulWidget {
     this.scrim,
     this.herTone = companionLogHerTone,
     this.youTone = companionLogYouTone,
+    this.layout = CompanionLogLayout.page,
+    this.onExpand,
+    this.activity,
+    this.richScope,
+    this.sessionId,
+    this.bottomInset = 0,
+    this.halfTop = companionLogHalfTop,
+    this.onPortrait,
   });
 
   final List<CompanionLogEntry> entries;
@@ -202,18 +314,59 @@ class CompanionLog extends StatefulWidget {
   final int history;
   final VoidCallback? onOpenChat;
 
+  final CompanionLogLayout layout;
+
+  /// Half to full: the handle pulled up.
+  final VoidCallback? onExpand;
+
+  /// What she's doing, under her name in the full log.
+  final CompanionActivity? activity;
+
+  final CompanionLogRichScope? richScope;
+
+  /// The host conversation (full mode): the files her turns left open from it.
+  final String? sessionId;
+
+  /// Kept clear at the bottom for the room's input over the drawer.
+  final double bottomInset;
+
+  /// Where the half drawer starts, as a share of the height from the top.
+  final double halfTop;
+
+  /// The full log's window for her, in this widget's own coordinates: where
+  /// her stage is to put her head.
+  final void Function(Offset center, double radius)? onPortrait;
+
   @override
   State<CompanionLog> createState() => _CompanionLogState();
 }
 
+/// Where the half drawer starts: she has the screen above it.
+const companionLogHalfTop = 0.42;
+
+/// The full log's window for her: its size and where it sits.
+const _windowSize = 54.0;
+const _windowLeft = 16.0;
+const _windowTop = 10.0;
+
 class _CompanionLogState extends State<CompanionLog> {
   final _scroll = ScrollController();
+  final _search = TextEditingController();
 
   /// The last fetch brought nothing (it failed): no more on its own.
   bool _stalled = false;
 
   /// A fetch is out: one at a time, over when its future is.
   bool _fetching = false;
+
+  CompanionLogFilter _filter = CompanionLogFilter.all;
+  bool _searching = false;
+  String _query = '';
+
+  /// Runs of narration opened up, by their first line.
+  final _opened = Set<CompanionLogEntry>.identity();
+
+  (Offset, double)? _portrait;
 
   Future<void> _load() async {
     final load = widget.onLoadOlder;
@@ -245,6 +398,7 @@ class _CompanionLogState extends State<CompanionLog> {
   @override
   void dispose() {
     _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -261,84 +415,175 @@ class _CompanionLogState extends State<CompanionLog> {
     if (widget.entries.isEmpty || (_scroll.hasClients && _scroll.position.extentAfter < 240)) unawaited(_load());
   }
 
+  /// What the filter and the search leave; the entries themselves when neither is on.
+  List<CompanionLogEntry> get _shown {
+    final query = _query.trim().toLowerCase();
+    if (_filter == CompanionLogFilter.all && query.isEmpty) return widget.entries;
+    return [
+      for (final entry in widget.entries)
+        if (switch (_filter) {
+              CompanionLogFilter.all => true,
+              CompanionLogFilter.media => entry.media,
+              CompanionLogFilter.screen => entry.screen,
+            } &&
+            (query.isEmpty || entry.text.toLowerCase().contains(query)))
+          entry,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    final padding = MediaQuery.paddingOf(context);
-    final blur = DshSurfaces.of(context).blurEnabled;
-    final entries = widget.entries;
-    final older = widget.onLoadOlder != null || widget.loadingOlder;
     if (widget.onLoadOlder != null && !widget.loadingOlder && !_stalled) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _fillUp());
     }
+    return switch (widget.layout) {
+      CompanionLogLayout.page => _page(context),
+      CompanionLogLayout.half => _half(context),
+      CompanionLogLayout.full => _full(context),
+    };
+  }
 
-    final list = entries.isEmpty
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: older && !_stalled
-                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          l10n.companionLogEmpty,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyLarge?.copyWith(color: colors.textTertiary),
-                        ),
-                        if (older) TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
-                      ],
+  Widget _list(BuildContext context, {required EdgeInsets padding, required bool fold, required bool stamps}) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    final entries = _shown;
+    final narrowed = !identical(entries, widget.entries);
+    final older = !narrowed && (widget.onLoadOlder != null || widget.loadingOlder);
+    if (entries.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: older && !_stalled
+              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      narrowed ? l10n.companionLogNoMatch : l10n.companionLogEmpty,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(color: colors.textTertiary),
                     ),
-            ),
-          )
-        : NotificationListener<ScrollNotification>(
-            onNotification: _onScroll,
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (rect) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0, 0.06, 1],
-                colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
-              ).createShader(rect),
-              child: ListView.builder(
-                controller: _scroll,
-                reverse: true,
-                padding: EdgeInsets.fromLTRB(28, 20, 28, padding.bottom + 28),
-                itemCount: entries.length + (older ? 1 : 0),
-                itemBuilder: (context, index) {
-                  if (index == entries.length) {
-                    if (_stalled && !widget.loadingOlder) {
-                      return Center(
-                        child: TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
-                      );
-                    }
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                        child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                      ),
-                    );
-                  }
-                  final at = entries.length - 1 - index;
-                  final entry = entries[at];
-                  final before = at > 0 ? entries[at - 1] : null;
-                  return _LogLine(
-                    entry: entry,
-                    name: widget.name,
-                    herTone: widget.herTone,
-                    youTone: widget.youTone,
-                    // A speaker's name only where the speaker changes.
-                    named: before == null || before.speaker != entry.speaker || before.who != entry.who,
-                    first: before == null,
-                  );
-                },
-              ),
-            ),
-          );
+                    if (older) TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
+                  ],
+                ),
+        ),
+      );
+    }
+    final rows = _rowsOf(entries, fold: fold, stamps: stamps);
+    return NotificationListener<ScrollNotification>(
+      onNotification: older ? _onScroll : null,
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0, 0.06, 1],
+          colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
+        ).createShader(rect),
+        child: ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          padding: padding,
+          itemCount: rows.length + (older ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index == rows.length) {
+              if (_stalled && !widget.loadingOlder) {
+                return Center(
+                  child: TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
+                );
+              }
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+              );
+            }
+            return _row(rows[rows.length - 1 - index]);
+          },
+        ),
+      ),
+    );
+  }
 
+  List<_Row> _rowsOf(List<CompanionLogEntry> entries, {required bool fold, required bool stamps}) {
+    final rows = <_Row>[];
+    CompanionLogEntry? before;
+    DateTime? lastAt;
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      DateTime? stamp;
+      if (stamps && entry.at != null) {
+        final at = entry.at!.toLocal();
+        if (lastAt == null || at.difference(lastAt).inMinutes >= 20) stamp = at;
+        lastAt = at;
+      }
+      if (fold && entry.speaker == CompanionLogSpeaker.narration) {
+        var end = i + 1;
+        while (end < entries.length && entries[end].speaker == CompanionLogSpeaker.narration) {
+          end++;
+        }
+        if (end - i > 1) {
+          rows.add(_Row(entry, steps: entries.sublist(i, end), first: before == null, stamp: stamp));
+          before = entries[end - 1];
+          i = end - 1;
+          continue;
+        }
+      }
+      rows.add(
+        _Row(
+          entry,
+          // A speaker's name only where the speaker changes.
+          named: before == null || before.speaker != entry.speaker || before.who != entry.who,
+          first: before == null,
+          stamp: stamp,
+        ),
+      );
+      before = entry;
+    }
+    return rows;
+  }
+
+  Widget _row(_Row row) {
+    Widget child;
+    if (row.steps case final steps?) {
+      final open = _opened.contains(steps.first);
+      child = _Steps(
+        steps: steps,
+        first: row.first,
+        open: open,
+        onToggle: () => setState(() => open ? _opened.remove(steps.first) : _opened.add(steps.first)),
+      );
+    } else {
+      child = _LogLine(
+        entry: row.entry,
+        name: widget.name,
+        herTone: widget.herTone,
+        youTone: widget.youTone,
+        named: row.named,
+        first: row.first,
+        richScope: widget.richScope,
+        sessionId: widget.sessionId,
+      );
+    }
+    if (row.stamp case final at?) {
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Stamp(at: at, first: row.first),
+          child,
+        ],
+      );
+    }
+    return child;
+  }
+
+  // ── The tavern's veil ──────────────────────────────────────────────────
+
+  Widget _page(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final padding = MediaQuery.paddingOf(context);
+    final blur = DshSurfaces.of(context).blurEnabled;
     return Listener(
       // Nothing reaches her stage underneath while the log is open.
       behavior: HitTestBehavior.opaque,
@@ -393,9 +638,519 @@ class _CompanionLogState extends State<CompanionLog> {
                   ],
                 ),
               ),
-              Expanded(child: list),
+              Expanded(
+                child: _list(
+                  context,
+                  padding: EdgeInsets.fromLTRB(28, 20, 28, padding.bottom + 28),
+                  fold: false,
+                  stamps: false,
+                ),
+              ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  // ── Her room: half the screen, she above it ────────────────────────────
+
+  Widget _half(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Stack(
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          top: constraints.maxHeight * widget.halfTop,
+          bottom: 0,
+          child: Listener(
+            // Her stage is above the drawer, not under it.
+            behavior: HitTestBehavior.opaque,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xE60B2138), Color(0xF7071524)],
+                  stops: [0, 0.35],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Handle(
+                    label: context.l10n.companionLogExpand,
+                    onUp: widget.onExpand ?? () {},
+                    onDown: widget.onClose,
+                  ),
+                  Expanded(
+                    child: _list(
+                      context,
+                      padding: EdgeInsets.fromLTRB(24, 8, 24, widget.bottomInset + 12),
+                      fold: true,
+                      stamps: false,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  // ── Her room: all of it, she in a window at the top ─────────────────────
+
+  Widget _full(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    final padding = MediaQuery.paddingOf(context);
+    const radius = _windowSize / 2;
+    final center = Offset(_windowLeft + radius, padding.top + _windowTop + radius);
+    if (_portrait != (center, radius)) {
+      _portrait = (center, radius);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onPortrait?.call(center, radius);
+      });
+    }
+    final activity = widget.activity;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Opaque but for her window: nothing to blur, so nothing blurred.
+          ClipPath(
+            clipper: _Hole(center, radius),
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFA0C2440), Color(0xFF071524)],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: _windowLeft,
+            top: padding.top + _windowTop,
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: AppMotion.of(context, AppMotion.standard),
+                width: _windowSize,
+                height: _windowSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: activity == CompanionActivity.speaking
+                        ? companionLogYouTone.withValues(alpha: 0.9)
+                        : Colors.white.withValues(alpha: 0.16),
+                    width: activity == CompanionActivity.speaking ? 2 : 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  _windowLeft + _windowSize + 12,
+                  padding.top + _windowTop,
+                  companionEdge,
+                  0,
+                ),
+                child: SizedBox(
+                  height: _windowSize,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              if (activity != null)
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: companionActivityDot(context, activity),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        companionActivityLabel(context, activity),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (widget.onOpenChat case final open?) ...[
+                        CompanionRoundButton(
+                          icon: AppIcons.conversations,
+                          label: l10n.companionLogOpenChat,
+                          onTap: open,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      CompanionRoundButton(
+                        icon: AppIcons.search,
+                        label: l10n.companionLogSearch,
+                        onTap: () => setState(() {
+                          _searching = !_searching;
+                          if (!_searching) {
+                            _search.clear();
+                            _query = '';
+                          }
+                        }),
+                      ),
+                      const SizedBox(width: 8),
+                      CompanionRoundButton(
+                        icon: AppIcons.keyDown,
+                        label: l10n.companionLogCollapse,
+                        onTap: widget.onClose,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 36,
+                child: AnimatedSwitcher(
+                  duration: AppMotion.of(context, AppMotion.quick),
+                  child: _searching ? _searchField(context) : _filters(context),
+                ),
+              ),
+              Expanded(
+                child: _list(
+                  context,
+                  padding: EdgeInsets.fromLTRB(24, 12, 24, widget.bottomInset + 12),
+                  fold: true,
+                  stamps: true,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filters(BuildContext context) {
+    final l10n = context.l10n;
+    return ListView(
+      key: const ValueKey('filters'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      children: [
+        for (final (filter, label) in [
+          (CompanionLogFilter.all, l10n.companionLogFilterAll),
+          (CompanionLogFilter.media, l10n.companionLogFilterMedia),
+          (CompanionLogFilter.screen, l10n.companionLogFilterScreen),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: _Chip(label: label, selected: _filter == filter, onTap: () => setState(() => _filter = filter)),
+          ),
+      ],
+    );
+  }
+
+  Widget _searchField(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    return Padding(
+      key: const ValueKey('search'),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: Colors.white.withValues(alpha: 0.07),
+          shape: const StadiumBorder(side: BorderSide(color: Color(0x1FFFFFFF))),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Icon(AppIcons.search, size: 16, color: colors.textTertiary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _search,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: theme.textTheme.bodyMedium,
+                decoration: InputDecoration.collapsed(
+                  hintText: context.l10n.companionLogSearch,
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary),
+                ),
+                onChanged: (value) => setState(() => _query = value),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One row of the log: a line, or a run of narration folded into one.
+class _Row {
+  const _Row(this.entry, {this.steps, this.named = false, required this.first, this.stamp});
+
+  final CompanionLogEntry entry;
+  final List<CompanionLogEntry>? steps;
+  final bool named;
+  final bool first;
+
+  /// When a long pause ended here: a time over it.
+  final DateTime? stamp;
+}
+
+class _Hole extends CustomClipper<Path> {
+  const _Hole(this.center, this.radius);
+
+  final Offset center;
+  final double radius;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addOval(Rect.fromCircle(center: center, radius: radius));
+
+  @override
+  bool shouldReclip(_Hole oldClipper) => oldClipper.center != center || oldClipper.radius != radius;
+}
+
+/// The half drawer's grip: up opens it all the way, down puts it away.
+class _Handle extends StatefulWidget {
+  const _Handle({required this.label, required this.onUp, required this.onDown});
+
+  final String label;
+  final VoidCallback onUp;
+  final VoidCallback onDown;
+
+  @override
+  State<_Handle> createState() => _HandleState();
+}
+
+class _HandleState extends State<_Handle> {
+  double _travel = 0;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: widget.label,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onUp,
+      onVerticalDragStart: (_) => _travel = 0,
+      onVerticalDragUpdate: (details) => _travel += details.delta.dy,
+      onVerticalDragEnd: (details) {
+        final speed = details.primaryVelocity ?? 0;
+        if (_travel < -24 || speed < -300) {
+          widget.onUp();
+        } else if (_travel > 24 || speed > 300) {
+          widget.onDown();
+        }
+      },
+      child: SizedBox(
+        height: 26,
+        child: Center(
+          child: Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.quick),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: selected ? Colors.white.withValues(alpha: 0.11) : Colors.transparent,
+            shape: StadiumBorder(side: BorderSide(color: selected ? Colors.transparent : const Color(0x1FFFFFFF))),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: selected ? theme.colorScheme.onSurface : colors.textTertiary,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The time over a line that came after a long pause.
+class _Stamp extends StatelessWidget {
+  const _Stamp({required this.at, required this.first});
+
+  final DateTime at;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final material = MaterialLocalizations.of(context);
+    final now = DateTime.now();
+    final time = material.formatTimeOfDay(TimeOfDay.fromDateTime(at));
+    final today = at.year == now.year && at.month == now.month && at.day == now.day;
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 0 : 22, bottom: 2),
+      child: Text(
+        today ? time : '${material.formatShortMonthDay(at)} $time',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: DshColors.of(context).textTertiary),
+      ),
+    );
+  }
+}
+
+/// A run of what she did, one line until opened. Images any of it brought
+/// back stay in sight either way.
+class _Steps extends StatelessWidget {
+  const _Steps({required this.steps, required this.first, required this.open, required this.onToggle});
+
+  final List<CompanionLogEntry> steps;
+  final bool first;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary);
+    final last = steps.last;
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 0 : 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: open,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+              child: Row(
+                children: [
+                  Container(width: 14, height: 1, color: colors.textTertiary.withValues(alpha: 0.5)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      open ? l10n.companionLogSteps(steps.length) : last.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: last.code && !open ? AppType.monoSmall(color: colors.textTertiary) : style,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (!open) ...[Text(l10n.companionLogSteps(steps.length), style: style), const SizedBox(width: 2)],
+                  Icon(open ? AppIcons.collapse : AppIcons.expand, size: 14, color: colors.textTertiary),
+                ],
+              ),
+            ),
+          ),
+          if (open)
+            for (final step in steps) _Narration(entry: step, first: false, images: false),
+          for (final step in steps)
+            if (step.tool case final tool?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ToolImages(view: tool),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Narration extends StatelessWidget {
+  const _Narration({required this.entry, required this.first, this.images = true});
+
+  final CompanionLogEntry entry;
+  final bool first;
+  final bool images;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    final style = entry.code
+        ? AppType.monoSmall(color: colors.textTertiary)
+        : theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary);
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 0 : 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(width: 14, height: 1, color: colors.textTertiary.withValues(alpha: 0.5)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(entry.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+              ),
+            ],
+          ),
+          if (images && entry.tool != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: ToolImages(view: entry.tool!),
+            ),
         ],
       ),
     );
@@ -410,6 +1165,8 @@ class _LogLine extends StatelessWidget {
     required this.first,
     this.herTone = companionLogHerTone,
     this.youTone = companionLogYouTone,
+    this.richScope,
+    this.sessionId,
   });
 
   final CompanionLogEntry entry;
@@ -418,6 +1175,8 @@ class _LogLine extends StatelessWidget {
   final Color youTone;
   final bool named;
   final bool first;
+  final CompanionLogRichScope? richScope;
+  final String? sessionId;
 
   @override
   Widget build(BuildContext context) {
@@ -425,31 +1184,54 @@ class _LogLine extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final gap = first ? 0.0 : (named ? 22.0 : 10.0);
-    if (entry.speaker == CompanionLogSpeaker.narration) {
-      final style = entry.code
-          ? AppType.monoSmall(color: colors.textTertiary)
-          : theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary);
-      return Padding(
-        padding: EdgeInsets.only(top: first ? 0 : 10),
-        child: Row(
-          children: [
-            Container(width: 14, height: 1, color: colors.textTertiary.withValues(alpha: 0.5)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(entry.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-            ),
-          ],
-        ),
-      );
+    switch (entry.speaker) {
+      case CompanionLogSpeaker.narration:
+        return _Narration(entry: entry, first: first);
+      case CompanionLogSpeaker.files:
+        final id = sessionId;
+        return Padding(
+          padding: EdgeInsets.only(top: first ? 0 : 10),
+          child: id == null
+              ? Row(
+                  children: [
+                    Icon(AppIcons.document, size: 14, color: colors.textTertiary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        entry.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                      ),
+                    ),
+                  ],
+                )
+              : ArtifactCard(sessionId: id, group: entry.files!),
+        );
+      case CompanionLogSpeaker.her || CompanionLogSpeaker.you:
+        break;
     }
     final her = entry.speaker == CompanionLogSpeaker.her;
     final who = her ? (entry.who ?? name) : l10n.companionLogYou;
     final tone = her ? (entry.tone ?? herTone) : youTone;
+    final Widget words;
+    if (entry.rich) {
+      final body = MarkdownBody(text: entry.text, selectable: false, repairBareViews: true, replyTypography: true);
+      words = richScope?.call(entry.messageId!, body) ?? body;
+    } else {
+      words = SelectableText(
+        entry.text,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          height: 1.65,
+          color: her ? theme.colorScheme.onSurface : theme.colorScheme.onSurface.withValues(alpha: 0.78),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(top: gap),
       child: Semantics(
         label: '$who：${entry.text}',
-        excludeSemantics: true,
+        excludeSemantics: !entry.rich,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -465,13 +1247,25 @@ class _LogLine extends StatelessWidget {
                   ),
                 ),
               ),
-            SelectableText(
-              entry.text,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                height: 1.65,
-                color: her ? theme.colorScheme.onSurface : theme.colorScheme.onSurface.withValues(alpha: 0.78),
+            words,
+            if (entry.screen)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: [
+                    Icon(AppIcons.readScreen, size: 12, color: colors.textTertiary),
+                    const SizedBox(width: 4),
+                    Text(
+                      [
+                        l10n.companionLogScreenTag,
+                        if (entry.at case final at?)
+                          MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal())),
+                      ].join(' · '),
+                      style: theme.textTheme.labelSmall?.copyWith(color: colors.textTertiary),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
