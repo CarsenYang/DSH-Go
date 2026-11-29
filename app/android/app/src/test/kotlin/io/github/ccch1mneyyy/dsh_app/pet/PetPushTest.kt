@@ -110,4 +110,10 @@ class PetPushTest {
         assertEquals("🐳🐳🐳🐳…", PetPush.clean("🐳".repeat(10), 5))
         assertNull(PetPush.clean(" \n ", 5))
     }
+
+    @Test fun chatTextKeepsItsLines() {
+        assertEquals("第一行\n第二行\n\n第三 行", PetPush.cleanLines("  第一行 \r\n\t第二行\n\n\n\n第三\t行 ", 40))
+        assertEquals("一二\n三…", PetPush.cleanLines("一二\n三四五", 5))
+        assertNull(PetPush.cleanLines(" \n\r\n ", 5))
+    }
 }

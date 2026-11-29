@@ -1,5 +1,9 @@
 part of 'companion_agent.dart';
 
+/// The id of every line she said about the screen in the conversation kept on
+/// this phone: the room's full-mode log puts these between the host's turns.
+const companionScreenLinePrefix = 'screen:';
+
 /// A real presentation endpoint. Notification delivery is not a visible frame.
 abstract interface class CompanionAgentAmbientUi {
   bool get presentationAvailable;
@@ -186,20 +190,17 @@ extension CompanionAgentAmbient on CompanionAgent {
           return message == null ? null : (message: message, requestId: id);
         },
       );
-      if (!current() || message == null || message.calls.isNotEmpty || request.text.trim().isEmpty) return false;
+      final said = companionWithoutMarks(request.text);
+      if (!current() || message == null || message.calls.isNotEmpty || said.isEmpty) return false;
       if (!await isCurrentObservation() || !current()) return false;
       final shown = await ui.presentLine(
         id: 'screen-aside:$id',
-        text: request.text,
+        text: said,
         emotion: context['emotion'] as String? ?? 'neutral',
         speak: true,
       );
       if (shown) {
-        visit.rememberScreenLine(
-          request.text,
-          app: context['package_name'] as String?,
-          scene: context['scene'] as String?,
-        );
+        visit.rememberScreenLine(said, app: context['package_name'] as String?, scene: context['scene'] as String?);
       }
       return shown;
     } on Object {
