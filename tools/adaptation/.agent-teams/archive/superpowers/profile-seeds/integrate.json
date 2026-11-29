@@ -1,0 +1,35 @@
+{
+  "id": "integrate",
+  "name": "Final Integration & Merge Prep",
+  "description": "After all tasks complete: run full test suite, verify no regressions, prepare merge/PR options, clean up worktree",
+  "contract": {
+    "kind": "integration",
+    "objective": "Finalize the feature branch: run full test suite, verify no regressions, present merge/PR/keep/discard options, clean up worktree per finishing-a-development-branch methodology",
+    "inScope": [
+      "Run complete test suite (all tasks' tests + existing tests)",
+      "Verify no regressions in unrelated code",
+      "Summarize all changes with commit links",
+      "Present merge strategy options: squash, rebase, PR, keep branch",
+      "Clean up worktree if merging"
+    ],
+    "outOfScope": [
+      "Implementing new features",
+      "Reviewing individual tasks (already done)",
+      "Deciding merge strategy without human input"
+    ],
+    "acceptance": [
+      "Full test suite passes (exit code 0)",
+      "No new test failures introduced",
+      "Merge options document created with pros/cons",
+      "Worktree status reported (clean or dirty with list)"
+    ],
+    "verify": [
+      "npm test 2>/dev/null || pytest 2>/dev/null || go test ./... 2>/dev/null",
+      "git status --porcelain",
+      "git log --oneline --graph -10",
+      "ls -la .git/worktrees/ 2>/dev/null || echo 'no worktrees'"
+    ]
+  },
+  "assigneeRole": "integrator",
+  "dependencies": ["review_task"]
+}

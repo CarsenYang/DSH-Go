@@ -1,0 +1,36 @@
+{
+  "id": "implement_task",
+  "name": "Implement Task (TDD)",
+  "description": "Execute ONE plan task using strict TDD: RED (write failing test) → GREEN (minimal code) → REFACTOR",
+  "contract": {
+    "kind": "implementation",
+    "objective": "Implement a single plan task with full TDD cycle. Write failing test first, then minimal code to pass, then refactor. Report commits, test results, and concerns.",
+    "inScope": [
+      "Write failing test matching plan's test signature",
+      "Run test to confirm RED",
+      "Implement minimal code to make test pass (GREEN)",
+      "Run test to confirm PASS",
+      "Refactor if needed (REFACTOR) — tests must still pass",
+      "Commit with conventional commit message"
+    ],
+    "outOfScope": [
+      "Writing tests for other tasks",
+      "Reviewing own code (reviewer does this)",
+      "Changing plan scope (escalate to planner)"
+    ],
+    "acceptance": [
+      "Failing test written and committed first (RED commit)",
+      "Minimal implementation committed (GREEN commit)",
+      "All tests pass after implementation",
+      "No console.log, no commented-out code, no TODOs in production code",
+      "Commit messages follow: feat|fix|refactor: <scope> <description>"
+    ],
+    "verify": [
+      "git log --oneline -3 | grep -E '(feat|fix|refactor):'",
+      "npm test 2>/dev/null || pytest 2>/dev/null || go test ./... 2>/dev/null || echo 'no test runner'",
+      "git diff HEAD~1 --stat | grep -v 'test' | grep -v '\\.md$' | head -1"
+    ]
+  },
+  "assigneeRole": "implementer",
+  "dependencies": ["plan"]
+}

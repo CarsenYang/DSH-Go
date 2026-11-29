@@ -1,0 +1,36 @@
+{
+  "id": "plan",
+  "name": "Write Implementation Plan",
+  "description": "Convert approved design into TDD task plan with exact file paths, interfaces, test signatures",
+  "contract": {
+    "kind": "work",
+    "objective": "Produce implementation plan at docs/superpowers/plans/YYYY-MM-DD-<feature>.md with checkbox steps, exact file paths, test signatures, verification commands per writing-plans skill",
+    "inScope": [
+      "Task right-sizing per writing-plans rules (2-5 min each, independent test cycle)",
+      "File structure mapping (which files created/modified, responsibilities)",
+      "Interface definitions (what each task consumes/produces — exact signatures)",
+      "Step granularity: test → run fail → implement → run pass → commit",
+      "Review Focus section with 5 uncovered input classes",
+      "Global constraints copied verbatim from spec"
+    ],
+    "outOfScope": [
+      "Code implementation (belongs to implementer tasks)",
+      "Review of implementation (belongs to reviewer tasks)"
+    ],
+    "acceptance": [
+      "Plan saved at docs/superpowers/plans/YYYY-MM-DD-<feature>.md",
+      "Header with Goal, Architecture, Tech Stack, Spec path",
+      "Global Constraints section with exact values from spec",
+      "Review Focus section with 5 items + pinned tests",
+      "Each task has Files, Interfaces, and checkbox steps with test code blocks"
+    ],
+    "verify": [
+      "ls docs/superpowers/plans/$(date +%F)-*-plan.md",
+      "grep -q '^### Task [0-9]:' docs/superpowers/plans/$(date +%F)-*-plan.md",
+      "grep -q '\\[ \\] Step' docs/superpowers/plans/$(date +%F)-*-plan.md",
+      "grep -q 'Run:' docs/superpowers/plans/$(date +%F)-*-plan.md"
+    ]
+  },
+  "assigneeRole": "planner",
+  "dependencies": ["brainstorm"]
+}

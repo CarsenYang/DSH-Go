@@ -1,0 +1,36 @@
+{
+  "id": "brainstorm",
+  "name": "Brainstorming & Design Doc",
+  "description": "Draw out requirements, clarify intent, produce design doc with approaches + tradeoffs",
+  "contract": {
+    "kind": "work",
+    "objective": "Produce approved design doc at docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md covering: intent/why, goals/non-goals/anti-goals, constraints, approaches with tradeoffs, team structure, task flow, and explicit delegation to builders",
+    "inScope": [
+      "Requirements gathering and clarification",
+      "Technical constraint analysis",
+      "Approach comparison with tradeoffs",
+      "Team role mapping and task flow design",
+      "Task contract structure definition",
+      "Design doc convention documentation"
+    ],
+    "outOfScope": [
+      "Implementation planning (belongs to plan task)",
+      "Code writing (belongs to implementer)",
+      "Review of implementation (belongs to reviewer)"
+    ],
+    "acceptance": [
+      "Design doc written at correct path with correct format (YYYY-MM-DD-<topic>-design.md)",
+      "All 5 sections from spec covered: intent, goals, constraints, approaches, team structure",
+      "Hard gate documented: nothing built until human approves design",
+      "Explicit delegation table for builder decisions"
+    ],
+    "verify": [
+      "ls docs/superpowers/specs/$(date +%F)-*-design.md",
+      "grep -q '## 1. Intent and Why' docs/superpowers/specs/$(date +%F)-*-design.md",
+      "grep -q '## 2. Goals, Non-Goals, Anti-Goals' docs/superpowers/specs/$(date +%F)-*-design.md",
+      "grep -q '## 5. Team Structure' docs/superpowers/specs/$(date +%F)-*-design.md"
+    ]
+  },
+  "assigneeRole": "architect",
+  "dependencies": []
+}

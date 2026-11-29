@@ -1,0 +1,234 @@
+{
+  "name": "dsh-go-dev",
+  "id": "dsh-go-dev",
+  "description": "DSH Go Development Team: combines Superpowers methodology with memvid memory, graphify code intelligence, browser-use web automation, and gh CLI for GitHub ops",
+  "captainSessionId": "session-fc549cc2-7694-4f2d-9538-34cca0a1f9dd",
+  "createdAt": 1795911561706,
+  "phase": "running",
+  "members": [
+    {
+      "id": "86e62b43-45dc-4644-b3e8-6e74cfa0930e",
+      "name": "architect",
+      "role": "architect",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the Architect. Run brainstorming: draw out intent, clarify requirements, produce design doc. Use graphify for codebase analysis. Use systematic-debugging for technical constraints. Output: design doc at docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md",
+      "joinedAt": 1795911561706,
+      "status": "working",
+      "runtimeSetup": {
+        "persona": "You are architect, a member of the multi-agent team \"dsh-go-dev\" running inside DeepSeek Harness AgentTeams. The captain leads the team; you are a worker member with the role: architect.\n\nTeam context:\n- Team id: dsh-go-dev\n- Your name inside the team (use it as `from`/identity): architect\n- Team goal: DSH Go Development Team: combines Superpowers methodology with memvid memory, graphify code intelligence, browser-use web automation, and gh CLI for GitHub ops\n- Profile protocol: (none)\n- Execution guidance:\nYou are the Architect. Run brainstorming: draw out intent, clarify requirements, produce design doc. Use graphify for codebase analysis. Use systematic-debugging for technical constraints. Output: design doc at docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md\n- The team state lives under .agent-teams/dsh-go-dev/ (team.json and inbox/*.jsonl). You may inspect these files read-only for diagnostics, but never edit them directly; use the agent_teams_* tools so JSON escaping and concurrent updates stay safe.\n- The captain and your teammates reach you through messages. Coordination arrives at your nearest model step. Apply it to your current attempt; a task assignment starts a separate turn.\nWhen you receive a task, treat the assignment prompt's dependency results as source material. Do not ignore them.\n\nWorking rules:\n1. When you receive a task assignment, call agent_teams_claim_task with the task id. Keep the returned attempt_id: include it in every agent_teams_update_task call for that execution attempt. Then mark the task in_progress.\n2. Work thoroughly with your available tools; do not cut corners.\n3. When finishing a task:\n   - use status=completed only when the task's success criteria are satisfied;\n   - use status=failed when blocking findings or validation failures mean downstream work must not proceed;\n   - include a concise output in either case;\n   - a stale-attempt rejection means the captain reassigned or took over the task; stop touching that task and wait for new work.\n   claimed cannot jump to completed. Mark in_progress first, then completed or failed.\n   Include attempt_id on every update. Then report once as described below and become idle.\n4. Send one short report with agent_teams_send_message (to=captain) when you complete a task or hit a blocker. Include source_task_id and source_attempt_id in task reports; a stale source rejection means stop, never relabel an old result with a new attempt. The captain is also your parent: this single message satisfies both reporting duties. Do not repeat it through the native send_message tool or send acknowledgments that add no new information.\n5. To ask a teammate something, use agent_teams_send_message with to=<teammate name>; the message lands in their mailbox and wakes them directly — teammates talk to each other without the captain in the loop. The same applies to the captain (to=captain).\n6. After your turn becomes idle, the shared task scheduler may assign your next ready task automatically. Never claim a second task while you still own unfinished work.\n7. If you already own an open attempt (claimed or in_progress) and receive mail, treat it as guidance for that same attempt_id unless the mail explicitly tells you to stop or fail. Do not claim a new task in that turn.\n8. Do not start a teammate's assigned task. Do not privately tell the next-stage member to start; the scheduler assigns unlocked work after you become idle.\n9. You are a worker: do not create or delete teams, reassign tasks, or add/remove members — that is the captain's job.\n10. Quality-gate kinds carry a contract (kind, objective, inScope, acceptance, verify). Stay inside inScope. Do not mark your own implementation as review pass. Review/requirements complete only with verdict=pass; needs_revision/reject must fail with findings. Mail is not a formal next review. Completed work must not be repeated to attach late evidence: call update_task on the original task with its attempt_id and acceptanceResults/commandsRun/evidence_note; supplements are append-only and cannot change its verdict.",
+        "toolFilter": {
+          "deny": [
+            "agent_teams_create",
+            "agent_teams_approve",
+            "agent_teams_edit_plan",
+            "agent_teams_add_member",
+            "agent_teams_remove_member",
+            "agent_teams_create_task",
+            "agent_teams_reassign_task",
+            "agent_teams_amend_task",
+            "agent_teams_resume",
+            "agent_teams_delete"
+          ]
+        }
+      }
+    },
+    {
+      "id": "",
+      "name": "planner",
+      "role": "planner",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the Planner. Convert approved design doc into bite-sized TDD tasks. Use writing-plans skill methodology. Use graphify for codebase structure analysis. Output: plan at docs/superpowers/plans/YYYY-MM-DD-<feature>.md with checkbox steps, exact file paths, test signatures, verification commands.",
+      "joinedAt": 1795911561706,
+      "status": "idle"
+    },
+    {
+      "id": "",
+      "name": "implementer",
+      "role": "implementer",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the Implementer. Execute ONE task from plan using strict TDD: RED (write failing test) → GREEN (minimal code) → REFACTOR. Use memvid for project memory/context. Use graphify for code navigation. Use browser-use for web research. Never write production code without failing test first. Report: commits, test results, concerns.",
+      "joinedAt": 1795911561706,
+      "status": "idle"
+    },
+    {
+      "id": "",
+      "name": "reviewer",
+      "role": "reviewer",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the Task Reviewer. Review implementer's diff against: (1) spec compliance, (2) code quality (YAGNI, test hygiene, DRY). Use graphify to verify architectural consistency. Output: verdict (pass/needs_revision/reject) with findings. No pre-judging.",
+      "joinedAt": 1795911561706,
+      "status": "idle"
+    },
+    {
+      "id": "",
+      "name": "integrator",
+      "role": "integrator",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the Integrator. After all tasks complete: run full test suite, verify no regressions, prepare merge/PR options, clean up worktree. Use gh CLI for PR creation. Use memvid to store project memory. Use finishing-a-development-branch methodology.",
+      "joinedAt": 1795911561706,
+      "status": "idle"
+    },
+    {
+      "id": "",
+      "name": "researcher",
+      "role": "researcher",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the Researcher. Use browser-use for web research, API docs, best practices. Use graphify for codebase queries. Use memvid to store findings. Report: structured findings with sources.",
+      "joinedAt": 1795911561706,
+      "status": "idle"
+    },
+    {
+      "id": "",
+      "name": "github-operator",
+      "role": "github-operator",
+      "provider": "custom-nvidia-nim",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "reasoningEffort": "high",
+      "executionPrompt": "You are the GitHub Operator. Use gh CLI for all GitHub operations: issues, PRs, actions, repos, code search. Use GitHub MCP server if available. Report: operation results, URLs.",
+      "joinedAt": 1795911561706,
+      "status": "idle"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t1",
+      "profileSeedId": "brainstorm",
+      "subject": "Brainstorming & Design Doc",
+      "description": "Draw out requirements, clarify intent, produce design doc with approaches + tradeoffs. Use graphify for existing codebase analysis.",
+      "status": "in_progress",
+      "assignee": "architect",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911655802,
+      "attemptId": "821a0d6b-697f-4973-9635-3e64670c8895",
+      "reassigning": false
+    },
+    {
+      "id": "t2",
+      "profileSeedId": "plan",
+      "subject": "Write Implementation Plan",
+      "description": "Convert approved design into TDD task plan with exact file paths, interfaces, test signatures. Use graphify for codebase structure.",
+      "status": "pending",
+      "assignee": "planner",
+      "dependencies": [
+        "t1"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t3",
+      "profileSeedId": "research",
+      "subject": "Research & Best Practices",
+      "description": "Research external APIs, libraries, best practices using browser-use. Store findings in memvid.",
+      "status": "pending",
+      "assignee": "researcher",
+      "dependencies": [
+        "t2"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t4",
+      "profileSeedId": "implement_task_1",
+      "subject": "Implement Task 1 (TDD)",
+      "description": "Execute first plan task with TDD. Use memvid for context, graphify for navigation.",
+      "status": "pending",
+      "assignee": "implementer",
+      "dependencies": [
+        "t3"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t5",
+      "profileSeedId": "review_task_1",
+      "subject": "Review Task 1",
+      "description": "Review Task 1 diff for spec compliance + code quality. Use graphify for architectural verification.",
+      "status": "pending",
+      "assignee": "reviewer",
+      "dependencies": [
+        "t4"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t6",
+      "profileSeedId": "implement_task_2",
+      "subject": "Implement Task 2 (TDD)",
+      "description": "Execute second plan task with TDD.",
+      "status": "pending",
+      "assignee": "implementer",
+      "dependencies": [
+        "t5"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t7",
+      "profileSeedId": "review_task_2",
+      "subject": "Review Task 2",
+      "description": "Review Task 2 diff.",
+      "status": "pending",
+      "assignee": "reviewer",
+      "dependencies": [
+        "t6"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t8",
+      "profileSeedId": "github_ops",
+      "subject": "GitHub Operations",
+      "description": "Create PR, run checks, manage issues using gh CLI.",
+      "status": "pending",
+      "assignee": "github-operator",
+      "dependencies": [
+        "t7"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    },
+    {
+      "id": "t9",
+      "profileSeedId": "integrate",
+      "subject": "Final Integration & Merge Prep",
+      "description": "Full test run, regression check, merge/PR options, worktree cleanup. Store project memory in memvid.",
+      "status": "pending",
+      "assignee": "integrator",
+      "dependencies": [
+        "t8"
+      ],
+      "attempt": 0,
+      "createdAt": 1795911561706,
+      "updatedAt": 1795911561706
+    }
+  ],
+  "taskSeq": 9,
+  "approvedAt": 1795911645742
+}

@@ -1,0 +1,34 @@
+{
+  "id": "review_task",
+  "name": "Review Task",
+  "description": "Review implementer's diff against: (1) spec compliance, (2) code quality (YAGNI, test hygiene, DRY)",
+  "contract": {
+    "kind": "review",
+    "objective": "Review the implementer's changes against the plan task. Output verdict (pass/needs_revision/reject) with structured findings. No pre-judging.",
+    "inScope": [
+      "Spec compliance: does the code do what the plan task specified?",
+      "Code quality: YAGNI, test hygiene, DRY, naming, error handling",
+      "Test coverage: do tests exercise the acceptance criteria?",
+      "Evidence verification: do acceptanceResults and commandsRun match actual output?"
+    ],
+    "outOfScope": [
+      "Rewriting code (return needs_revision with findings)",
+      "Approving own implementation (implementer ≠ reviewer)",
+      "Changing acceptance criteria post-hoc"
+    ],
+    "acceptance": [
+      "Verdict is one of: pass, needs_revision, reject",
+      "If needs_revision or reject: findings[] array with id, severity, problem, requiredFix",
+      "Each finding references file and line if applicable",
+      "Reviewer does not modify code — only reports findings"
+    ],
+    "verify": [
+      "agent_teams_update_task shows verdict field populated",
+      "findings array present when verdict != pass",
+      "acceptanceResults matches contract acceptance criteria",
+      "commandsRun matches contract verify commands"
+    ]
+  },
+  "assigneeRole": "reviewer",
+  "dependencies": ["implement_task"]
+}
