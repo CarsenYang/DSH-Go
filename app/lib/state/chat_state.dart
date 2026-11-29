@@ -429,6 +429,31 @@ class ChatState {
   );
 }
 
+/// Whether a [SessionSnapshotEvent] may be applied under the current follow
+/// ownership. Extracted so the drop/accept rule is directly testable.
+///
+/// [epochCurrent]: the snapshot's follow epoch is the one this screen adopted
+/// and still current. [sameMux]: the epoch belongs to the live mux generation.
+/// [snapshotCursor]/[transcriptCursor]: sequence cursors; a resync snapshot at
+/// or beyond the transcript cursor still advances it.
+bool acceptSnapshot({
+  required bool isResync,
+  required bool epochCurrent,
+  required bool sameMux,
+  required int snapshotCursor,
+  required int transcriptCursor,
+}) {
+  if (epochCurrent && sameMux) return true;
+  // A resync snapshot is an additive merge over the log we already hold. When
+  // its follow epoch retires while the frame is still in flight, the client has
+  // already advanced its cursor past the history it repaired (see
+  // session_api._onSnapshot), so dropping it here strands that seq range below
+  // the cursor as a permanent hole. Accept it while it still advances this
+  // transcript; a replacement (non-resync) snapshot must stay dropped because
+  // it clears the log.
+  return isResync && snapshotCursor >= transcriptCursor;
+}
+
 /// Folds `DshClient.watch(sessionId)` into [ChatState] through [ChatTranscript].
 class ChatController extends Notifier<ChatState> {
   final _interactions = <Object, bool Function()>{};
@@ -837,12 +862,17 @@ class ChatController extends Notifier<ChatState> {
               _markSyncing();
             }
             if (event is SessionSnapshotEvent) {
-              if (!identical(event.followEpoch, _followEpoch) || !(event.followEpoch?.isCurrent ?? true)) return;
-              // Recheck at delivery, not only when watch() emitted the frame.
-              // A queued old snapshot cannot adopt a newer (or null) mux.
-              if (event.followEpoch case final epoch?) {
-                final generation = client.mux.generation;
-                if (generation == null || !identical(epoch.generation, generation)) return;
+              // Recheck at delivery, not only when watch() emitted the frame,
+              // so a queued old snapshot cannot adopt a newer (or null) mux.
+              final epoch = event.followEpoch;
+              if (!acceptSnapshot(
+                isResync: event.isResync,
+                epochCurrent: identical(epoch, _followEpoch) && (epoch?.isCurrent ?? true),
+                sameMux: epoch == null || identical(epoch.generation, client.mux.generation),
+                snapshotCursor: event.cursor,
+                transcriptCursor: _transcript.cursor,
+              )) {
+                return;
               }
             }
             _trackClock(event);
