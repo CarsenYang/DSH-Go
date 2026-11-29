@@ -4,6 +4,7 @@ import 'package:dsh_app/l10n/gen/app_localizations.dart';
 import 'package:dsh_app/state/app_notes.dart';
 import 'package:dsh_app/state/artifacts.dart';
 import 'package:dsh_app/ui/companion/companion_chrome.dart';
+import 'package:dsh_app/ui/chat/tool_view.dart';
 import 'package:dsh_app/ui/companion/companion_log.dart';
 import 'package:dsh_app/ui/theme/app_theme.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -279,8 +280,19 @@ void main() {
     expect(companionLogTurnOf(turns, seq: 30), isNull);
   });
 
-  testWidgets('a rich reply of hers is drawn inside the room\'s scope, by its message', (tester) async {
-    final scoped = <String?>[];
+  testWidgets('her rich replies and her tools\' images are drawn inside the room\'s scope', (tester) async {
+    final shot = ToolView.of(
+      const ToolChatItem(
+        callId: 'c1',
+        name: 'phone_screenshot',
+        arguments: '{}',
+        status: ToolStatus.succeeded,
+        seq: 8,
+        resultParts: [ImagePart(ImageAttachment(attachmentId: 'i1', mediaType: 'image/png', bytes: 10, name: 's.png'))],
+      ),
+    );
+    expect(shot.hasImages, isTrue);
+    final scoped = <String>[];
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -290,16 +302,18 @@ void main() {
           locale: const Locale('zh'),
           home: Scaffold(
             body: CompanionLog(
-              entries: const [
-                CompanionLogEntry.her('看这张：\n\n**西湖**', messageId: 'a1'),
-                CompanionLogEntry.her('好呀。', messageId: 'a2'),
+              entries: [
+                const CompanionLogEntry.her('看这张：\n\n**西湖**', messageId: 'a1'),
+                const CompanionLogEntry.her('好呀。', messageId: 'a2'),
+                CompanionLogEntry.did('截了  屏幕', tool: shot),
               ],
               name: '小鲸',
               onClose: () {},
               layout: CompanionLogLayout.half,
               richScope: (entry, child) {
-                scoped.add(entry.messageId);
-                return child;
+                scoped.add(entry.messageId ?? 'tool:${entry.tool?.item.seq}');
+                // The room's scope supplies the turn; here only who asks for one.
+                return entry.tool == null ? child : const SizedBox(height: 40);
               },
             ),
           ),
@@ -307,8 +321,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Plain words need no scope; the reply drawn as the chat draws it gets its own.
-    expect(scoped.toSet(), {'a1'});
+    // Plain words need no scope; a reply drawn as the chat draws it and a
+    // tool's images each get their own.
+    expect(scoped.toSet(), {'a1', 'tool:8'});
   });
 
   test('the last turn keeps its files ahead of what she said about the screen after it', () {
@@ -395,6 +410,40 @@ void main() {
       body: CompanionLog(entries: entries, name: '小鲸', onClose: () {}, layout: layout, onExpand: onExpand),
     ),
   );
+
+  testWidgets('with the keyboard up the half log rises so its lines stay in sight; down, it stands where it was', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<double> gripAt(double bottomInset) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildDarkTheme(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CompanionLog(
+              entries: const [CompanionLogEntry.you('在吗')],
+              name: '小鲸',
+              onClose: () {},
+              layout: CompanionLogLayout.half,
+              bottomInset: bottomInset,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.getTopLeft(find.bySemanticsLabel('展开聊天记录')).dy;
+    }
+
+    expect(await gripAt(100), moreOrLessEquals(650 * companionLogHalfTop));
+    // A 280 keyboard and a tall input: 412 below the list.
+    expect(await gripAt(412), lessThan(650 * companionLogHalfTop));
+    expect(tester.getBottomLeft(find.text('在吗')).dy, lessThan(650 - 412));
+  });
 
   testWidgets('the half log folds what she did into one line until opened, and its handle opens the whole log', (
     tester,

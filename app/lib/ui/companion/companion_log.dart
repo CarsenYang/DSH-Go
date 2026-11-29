@@ -11,6 +11,7 @@
 // The tavern keeps the whole-screen veil ([CompanionLogLayout.page]).
 
 import 'dart:async';
+import 'dart:math' show max, min;
 import 'dart:ui' show ImageFilter;
 
 import 'package:dsh_client/dsh_client.dart';
@@ -386,6 +387,10 @@ const _windowSize = 54.0;
 const _windowLeft = 16.0;
 const _windowTop = 10.0;
 
+/// The half drawer's grip, and the least of the list it keeps in sight.
+const _handleHeight = 26.0;
+const _halfListMin = 160.0;
+
 class _CompanionLogState extends State<CompanionLog> {
   final _scroll = ScrollController();
   final _search = TextEditingController();
@@ -710,7 +715,15 @@ class _CompanionLogState extends State<CompanionLog> {
         Positioned(
           left: 0,
           right: 0,
-          top: constraints.maxHeight * widget.halfTop,
+          // Where it stands, unless the keyboard and her input leave the list
+          // too little: then it rises over her, for as long as they are up.
+          top: max(
+            0,
+            min(
+              constraints.maxHeight * widget.halfTop,
+              constraints.maxHeight - widget.bottomInset - _handleHeight - _halfListMin,
+            ),
+          ),
           bottom: 0,
           child: Listener(
             // Her stage is above the drawer, not under it.
@@ -1029,7 +1042,7 @@ class _HandleState extends State<_Handle> {
         }
       },
       child: SizedBox(
-        height: 26,
+        height: _handleHeight,
         child: Center(
           child: Container(
             width: 36,
