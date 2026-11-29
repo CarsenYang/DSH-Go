@@ -358,7 +358,8 @@ internal class AskBarView(
 
     /**
      * Her conversation as it is kept, oldest first; [fade] brings it in. Empty hides it. A reply
-     * of hers that came in before it (still being said, so not kept yet) stays under it.
+     * of hers that came in before it stays under it, unless it was kept just in time: then it
+     * goes on as that line.
      */
     fun setRecent(lines: List<AskTarget.AskLine>, fade: Boolean) {
         val waiting = typing != null
@@ -367,8 +368,13 @@ internal class AskBarView(
         log.removeAllViews()
         live.clear()
         lastFromUser = null
-        for (line in lines) add(line.user, line.text, animate = false)
-        for ((key, text) in saying) live[key] = add(user = false, text = text, animate = false)
+        val hers = ArrayList<Pair<String, TextView>>()
+        for (line in lines) add(line.user, line.text, animate = false).also { if (!line.user) hers += line.text to it }
+        for ((key, text) in saying) {
+            // Its ids are the overlay's, not the kept ones: the same words are the same line.
+            val kept = hers.indexOfLast { it.first == text }
+            live[key] = if (kept >= 0) hers.removeAt(kept).second else add(user = false, text = text, animate = false)
+        }
         scroll.visibility = if (log.childCount == 0) GONE else VISIBLE
         if (waiting) setTyping(true)
         followEnd = true

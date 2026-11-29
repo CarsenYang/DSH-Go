@@ -47,9 +47,12 @@ extension CompanionAgentAmbient on CompanionAgent {
     }
     final visitCurrent = visit.captureCurrent();
     final role = visit.characterId;
+    final session = visit.screenLineSession;
     final shown = await ui.presentLine(id: 'screen-quip:$observedAtMs', text: text, emotion: emotion, speak: true);
     // Her voice may have taken a while: a line said as one character is never kept as another's.
-    if (shown && visitCurrent() && visit.characterId == role) visit.rememberScreenLine(text, app: app, scene: scene);
+    if (shown && visitCurrent() && visit.characterId == role) {
+      visit.rememberScreenLine(text, session: session, app: app, scene: scene);
+    }
     return shown;
   }
 
@@ -206,6 +209,7 @@ extension CompanionAgentAmbient on CompanionAgent {
       final said = companionWithoutMarks(request.text);
       if (!current() || message == null || message.calls.isNotEmpty || said.isEmpty) return false;
       if (!await isCurrentObservation() || !current()) return false;
+      final session = visit.screenLineSession;
       final shown = await ui.presentLine(
         id: 'screen-aside:$id',
         text: said,
@@ -213,7 +217,12 @@ extension CompanionAgentAmbient on CompanionAgent {
         speak: true,
       );
       if (shown && visitCurrent() && visit.characterId == role) {
-        visit.rememberScreenLine(said, app: context['package_name'] as String?, scene: context['scene'] as String?);
+        visit.rememberScreenLine(
+          said,
+          session: session,
+          app: context['package_name'] as String?,
+          scene: context['scene'] as String?,
+        );
       }
       return shown;
     } on Object {
