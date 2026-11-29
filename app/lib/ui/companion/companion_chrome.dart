@@ -436,12 +436,15 @@ class CompanionMyLine extends StatelessWidget {
 /// A small pill floating over the input: a first-time hint, or something that
 /// needs the person elsewhere.
 class CompanionPill extends StatelessWidget {
-  const CompanionPill({super.key, required this.icon, required this.label, this.onTap, this.tone});
+  const CompanionPill({super.key, required this.icon, required this.label, this.onTap, this.tone, this.lines = 1});
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final Color? tone;
+
+  /// How many lines [label] may take before it is cut short.
+  final int lines;
 
   @override
   Widget build(BuildContext context) {
@@ -458,7 +461,7 @@ class CompanionPill extends StatelessWidget {
           Icon(icon, size: 16, color: tone ?? theme.colorScheme.onSurfaceVariant),
           const SizedBox(width: 7),
           Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge),
+            child: Text(label, maxLines: lines, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge),
           ),
         ],
       ),

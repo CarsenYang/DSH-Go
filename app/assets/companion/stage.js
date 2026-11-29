@@ -1845,6 +1845,11 @@
       adapter = await loadAdapter();
       model.adapt(character, adapter);
       applyCharacter();
+      // Its framing may have moved the camera her window was worked out for.
+      if (placeMode !== 'room') {
+        placeTarget = placeTargetFor();
+        if (REDUCED) Object.assign(placed, placeTarget);
+      }
       post({ type: 'adapted', probe: probeReport() });
     },
     // Her invitation (shown in Flutter): a look at the cushion, bubbles from it

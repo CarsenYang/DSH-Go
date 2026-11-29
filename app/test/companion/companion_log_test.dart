@@ -259,6 +259,33 @@ void main() {
     expect(const CompanionLogEntry.her('_轻轻_地', messageId: 'a').rich, isTrue);
     expect(const CompanionLogEntry.her('> 她说过的话', messageId: 'a').rich, isTrue);
     expect(const CompanionLogEntry.her('2 * 3 = 6', messageId: 'a').rich, isFalse);
+    // Formulas by the chat's own rules; prices between dollars are words.
+    expect(const CompanionLogEntry.her(r'面积是 \(x^2\)', messageId: 'a').rich, isTrue);
+    expect(const CompanionLogEntry.her(r'面积是 $x^2$', messageId: 'a').rich, isTrue);
+    expect(const CompanionLogEntry.her(r'这个 $5，那个 $10 就够了', messageId: 'a').rich, isFalse);
+  });
+
+  test('the last turn keeps its files ahead of what she said about the screen after it', () {
+    final group = TurnArtifacts(
+      turn: 1,
+      endSeq: 5,
+      files: const [Artifact(path: '/w/周报.md', origin: ArtifactOrigin.delivered, turn: 1)],
+    );
+    final log = companionLogFromChat(
+      [
+        UserChatItem(seq: 1, time: DateTime.utc(2026, 11, 29, 12), text: '周报发我', images: const [], files: const []),
+        AssistantChatItem(id: 'a1', seq: 4, time: DateTime.utc(2026, 11, 29, 12, 1), text: '喏。', reasoning: ''),
+      ],
+      asides: [(at: DateTime.utc(2026, 11, 29, 12, 30), text: '这家火锅看着好辣')],
+      artifacts: [group],
+    );
+    expect(log.map((e) => e.speaker), [
+      CompanionLogSpeaker.you,
+      CompanionLogSpeaker.her,
+      CompanionLogSpeaker.files,
+      CompanionLogSpeaker.her,
+    ]);
+    expect(log.last.screen, isTrue);
   });
 
   test('a code block of hers keeps its indents; her marks still come out', () {

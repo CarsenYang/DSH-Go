@@ -276,6 +276,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   late final CompanionMapHandoff _mapHandoff;
   bool _mapChoosing = false;
   bool _bubbleIsError = false;
+
+  /// Lines turned back before they became her conversation ([failed]), counted.
+  int _submitFailures = 0;
   String? _myLine;
   String? _lastLine;
   Timer? _bubbleTimer;
@@ -719,6 +722,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   @override
   void failed(Object error, {String? retry}) {
     _call?.done();
+    _submitFailures++;
     if (!mounted || !_attachment.isAttached) return;
     if (retry != null && _input.text.isEmpty) _input.text = retry;
     _stage.command('emotion', {'name': 'worried', 'hold': 3000});
@@ -2456,8 +2460,11 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       _mapResults = const [];
     });
     _stage.command('mood', {'mood': 'thinking'});
+    final failures = _submitFailures;
     await _attachment.submit(raw, assistantPage: page, returnToApp: returnToApp);
-    return true;
+    // Turned back before it became her conversation: a view asking to resend
+    // keeps its button.
+    return _submitFailures == failures;
   }
 
   /// 语音通话 with her: the call page over the room, her as its backdrop,
@@ -2510,7 +2517,6 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   bool get _notesForegroundHere =>
       mounted &&
       !_leaving &&
-      !_logOpen &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       TickerMode.valuesOf(context).enabled &&
       (ModalRoute.of(context)?.isCurrent ?? false);
@@ -2519,7 +2525,6 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       mounted &&
       !_leaving &&
       _routeShown &&
-      !_logOpen &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       (ModalRoute.of(context)?.isCurrent ?? true);
 
@@ -4199,6 +4204,20 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                   // Her host asking for a go-ahead or an answer stays in reach over the
                   // open log: the turn waits on it.
                   if (_logOpen && !_light && chatId != null) CompanionAsk(key: ValueKey(chatId), sessionId: chatId),
+                  // A line that did not get through says so over the open log too
+                  // (her own words stay in the log).
+                  if (_logOpen && _bubbleIsError)
+                    ValueListenableBuilder<String?>(
+                      valueListenable: _bubbleWords,
+                      builder: (_, words, _) => words == null
+                          ? const SizedBox.shrink()
+                          : CompanionPill(
+                              icon: AppIcons.warning,
+                              label: words,
+                              tone: const Color(0xFFFFB4A8),
+                              lines: 4,
+                            ),
+                    ),
                   if (_assistantPage != null)
                     InputChip(
                       label: Text(l10n.companionAssistantPageAttached),
@@ -4391,7 +4410,7 @@ class _CompanionPageTaskUi implements CompanionAgentTaskUi {
       // Another page of the section over her room covers it like a route.
       (!page.widget.sections || page._tab == _CompanionTab.room) &&
       epoch == page._notesForegroundEpoch &&
-      !page._logOpen &&
+      // Not the log: her input stays under it, and opening it retired older turns (the epoch).
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       // The route, not the ticker: right after an owned picker pops, this
       // page's TickerMode still reads the covered value until the next build.

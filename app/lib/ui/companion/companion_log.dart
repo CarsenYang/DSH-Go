@@ -23,6 +23,7 @@ import '../../state/app_notes.dart';
 import '../../state/artifacts.dart' show TurnArtifacts;
 import '../chat/dsh_ui/dsh_ui_block.dart' show dshUiReplyChip;
 import '../chat/render/markdown_body.dart';
+import '../chat/render/math_syntax.dart' show normalizeMath;
 import '../chat/tool_view.dart';
 import '../chat/widgets/artifact_card.dart' show ArtifactCard;
 import '../chat/widgets/tool_images.dart' show ToolImages;
@@ -47,6 +48,14 @@ final _richMarkdown = RegExp(
   r'\[[^\]\n]+\]\(|<details|\$\$|^\s*\{',
   multiLine: true,
 );
+
+/// Markdown, or a formula by the chat's own rules (a price between dollars is
+/// not one).
+bool _looksRich(String text) =>
+    _richMarkdown.hasMatch(text) ||
+    text.contains(r'\(') ||
+    text.contains(r'\[') ||
+    (text.contains(r'$') && normalizeMath(text) != text);
 
 /// One line of the log.
 @immutable
@@ -116,7 +125,7 @@ class CompanionLogEntry {
   final TurnArtifacts? files;
 
   /// More than words: drawn as the chat draws it.
-  bool get rich => messageId != null && _richMarkdown.hasMatch(text);
+  bool get rich => messageId != null && _looksRich(text);
 
   /// Something to look at (the log's 图片和文件).
   bool get media => files != null || tool != null || (messageId != null && text.contains('!['));
@@ -216,11 +225,13 @@ List<CompanionLogEntry> companionLogFromChat(
     final kept = _read[item] ??= [?_entryOf(item, emotions, actions)];
     out.addAll(kept);
   }
-  for (final line in asides.skip(aside)) {
-    out.add(CompanionLogEntry.her(line.text, at: line.at, screen: true));
-  }
+  // Files of the last turns came at its end; what she said about the screen
+  // after the last line is later still (the order a next turn keeps too).
   for (final group in artifacts.skip(file)) {
     out.add(CompanionLogEntry.files(group));
+  }
+  for (final line in asides.skip(aside)) {
+    out.add(CompanionLogEntry.her(line.text, at: line.at, screen: true));
   }
   return out;
 }
@@ -270,7 +281,7 @@ CompanionLogEntry? _her(
   // Drawn as Markdown, it keeps its own spacing (a code block's indents): only
   // her marks come out, as in the main chat.
   final markup = companionWithoutMarks(text, streaming: streaming);
-  return CompanionLogEntry.her(_richMarkdown.hasMatch(markup) ? markup : words, messageId: messageId, at: at);
+  return CompanionLogEntry.her(_looksRich(markup) ? markup : words, messageId: messageId, at: at);
 }
 
 /// Wraps what of hers the chat would draw (a rich reply, a tool's images) in
@@ -417,7 +428,8 @@ class _CompanionLogState extends State<CompanionLog> {
 
   /// Near the top (the end of a reversed list): fetch what came before.
   bool _onScroll(ScrollNotification notification) {
-    if (!_stalled && notification.metrics.extentAfter < 240) unawaited(_load());
+    // The history's own scrolling, not a wide formula's or table's inside it.
+    if (notification.depth == 0 && !_stalled && notification.metrics.extentAfter < 240) unawaited(_load());
     return false;
   }
 
@@ -470,22 +482,26 @@ class _CompanionLogState extends State<CompanionLog> {
     // Asked for by tap: narrowed, or after a fetch that brought nothing.
     final byTap = narrowed || _stalled;
     if (entries.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: older && !byTap || widget.loadingOlder
-              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      narrowed ? l10n.companionLogNoMatch : l10n.companionLogEmpty,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyLarge?.copyWith(color: colors.textTertiary),
-                    ),
-                    if (older) TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
-                  ],
-                ),
+      // Clear of her input and the keyboard, as the list is; scrolls when short.
+      return Padding(
+        padding: EdgeInsets.only(bottom: padding.bottom),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: older && !byTap || widget.loadingOlder
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        narrowed ? l10n.companionLogNoMatch : l10n.companionLogEmpty,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge?.copyWith(color: colors.textTertiary),
+                      ),
+                      if (older) TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
+                    ],
+                  ),
+          ),
         ),
       );
     }
