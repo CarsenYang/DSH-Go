@@ -2136,8 +2136,30 @@ internal object PetOverlay {
         val ctx = hostContext ?: return
         // Use the laid-out position, not params.y (which may already contain a pending move).
         val location = IntArray(2).also(v::getLocationOnScreen)
+        val gap = ctx.dp(8f)
+        if (overlap > 0) {
+            // Taller than the room above the keyboard (a short screen, a long conversation): her
+            // conversation gives way, so the input comes up into view instead of staying under it.
+            val keyboardTop = location[1] + v.height - overlap
+            val room = keyboardTop - gap - EdgeSnap.minY(safeArea(), edge(ctx))
+            if (v.height > room && v.logHeight > 0) {
+                val log = (v.logHeight - (v.height - room)).coerceAtLeast(0)
+                val height = v.height - (v.logHeight - log)
+                v.logLimit = log
+                p.y = (keyboardTop - gap - height).coerceAtLeast(EdgeSnap.minY(safeArea(), edge(ctx)))
+                update(v, p)
+                return
+            }
+        } else if (!visible && v.logLimit != null) {
+            // The keyboard is gone: her conversation as tall as it was, beside her again.
+            v.logLimit = null
+            p.y = askY
+            update(v, p)
+            v.post { if (askView === v) askPet?.let { growAsk(v, it) } }
+            return
+        }
         val y = when {
-            overlap > 0 -> AskPlace.lift(askY, location[1], overlap, ctx.dp(8f), safeArea(), edge(ctx))
+            overlap > 0 -> AskPlace.lift(askY, location[1], overlap, gap, safeArea(), edge(ctx))
             visible -> p.y
             else -> askY
         }

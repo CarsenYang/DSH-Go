@@ -4,6 +4,16 @@ part of 'companion_agent.dart';
 /// this phone: the room's full-mode log puts these between the host's turns.
 const companionScreenLinePrefix = 'screen:';
 
+/// A new screen line's id. It names the host session she was in (full mode;
+/// empty in light), so a full-mode log shows only its own, not those from
+/// before 重新开始.
+String companionScreenLineId(String? hostSession) =>
+    '$companionScreenLinePrefix${hostSession ?? ''}:${companionMemoryId()}';
+
+/// Whether the screen line [messageId] was said in [hostSession].
+bool companionScreenLineIn(String messageId, String hostSession) =>
+    messageId.startsWith('$companionScreenLinePrefix$hostSession:');
+
 /// A real presentation endpoint. Notification delivery is not a visible frame.
 abstract interface class CompanionAgentAmbientUi {
   bool get presentationAvailable;

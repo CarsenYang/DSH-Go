@@ -313,8 +313,23 @@ internal class AskBarView(
         refreshKeys()
     }
 
-    /** Her conversation is at most this tall: above the keyboard the input still has room. */
-    private fun logCap(): Int = minOf(context.dp(320f), (resources.displayMetrics.heightPixels * 0.32f).toInt())
+    /** Her conversation is at most this tall, and within [logLimit]. */
+    private fun logCap(): Int =
+        minOf(context.dp(320f), (resources.displayMetrics.heightPixels * 0.32f).toInt(), logLimit ?: Int.MAX_VALUE)
+
+    /**
+     * How tall her conversation may be while the keyboard leaves only so much room above it: it
+     * gives way so the input stays in view. Null once the keyboard is down.
+     */
+    var logLimit: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            scroll.requestLayout()
+        }
+
+    /** Her conversation's height as laid out. */
+    val logHeight: Int get() = if (scroll.visibility == GONE) 0 else scroll.height
 
     private fun pill(label: String, onTap: () -> Unit) = TextView(context).apply {
         text = label
@@ -371,10 +386,11 @@ internal class AskBarView(
 
     fun hasLine(key: String) = key in live
 
-    /** What the person just sent, at once; she is about to answer. */
+    /** What the person just sent, at once (scrolled to, wherever they were reading); she is about to answer. */
     fun userLine(text: String) {
         setTyping(false)
         add(user = true, text = text, animate = motion)
+        followEnd = true
         setTyping(true)
     }
 
@@ -439,7 +455,6 @@ internal class AskBarView(
         log.addView(v, lp)
         lastFromUser = user
         scroll.visibility = VISIBLE
-        followEnd = true
         if (animate) {
             v.alpha = 0f
             v.translationY = context.dp(6f).toFloat()

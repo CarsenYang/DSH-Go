@@ -1104,8 +1104,11 @@ class _CompanionAgentVisit {
     final owner = memory;
     if (owner != null && said.isNotEmpty) {
       final now = clock();
+      final hostSession = light
+          ? null
+          : ref.read(companionSessionsProvider.notifier).ofCharacter(ref.read(activeHostProvider), characterSourceKey)?.sessionId;
       owner.store.submitMessage(
-        id: '$companionScreenLinePrefix${companionMemoryId()}',
+        id: companionScreenLineId(hostSession),
         sessionId: owner.store.lightSessionId,
         role: 'assistant',
         text: said,
