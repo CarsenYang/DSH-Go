@@ -1961,6 +1961,12 @@ internal object PetOverlay {
     /** What the bar sits beside: it grows around it as her chat fills. */
     private var askPet: ScreenRect? = null
 
+    /**
+     * The bar's height as last asked of its window. Several of her words can come within one
+     * frame, before the window has that height: each grows from what was asked, not what is laid out.
+     */
+    private var askH = 0
+
     /** Where the bar sits with the keyboard down. */
     private var askY = 0
     private var askFresh = false
@@ -2036,6 +2042,7 @@ internal object PetOverlay {
         askView = view
         askParams = params
         askPet = pet
+        askH = h
         askY = params.y
         dismissMenu()
         removeBubble()
@@ -2070,9 +2077,10 @@ internal object PetOverlay {
         val area = safeArea()
         val margin = edge(ctx)
         val s = view.shadePx
-        val before = view.height.takeIf { it > 0 } ?: view.measuredHeight
+        val before = askH
         val (_, h) = view.measureFor(p.width)
         if (h == before) return
+        askH = h
         val pos = AskPlace.beside(pet, dock.side, p.width - 2 * s, h - 2 * s, area, ctx.dp(8f), margin)
         val lifted = p.y != askY
         askY = pos.y - s
@@ -2146,6 +2154,7 @@ internal object PetOverlay {
                 val log = (v.logHeight - (v.height - room)).coerceAtLeast(0)
                 val height = v.height - (v.logHeight - log)
                 v.logLimit = log
+                askH = height
                 p.y = (keyboardTop - gap - height).coerceAtLeast(EdgeSnap.minY(safeArea(), edge(ctx)))
                 update(v, p)
                 return

@@ -243,8 +243,8 @@ data class PetPush(
 
         /** As [clean], but a chat message keeps its line breaks (at most one blank line between). */
         fun cleanLines(s: String?, max: Int): String? = cut(
-            s?.replace(Regex("[ \\t\\x0B\\f\\r]*\\n[ \\t\\x0B\\f\\r]*"), "\n")?.replace(Regex("\\n{3,}"), "\n\n")
-                ?.replace(Regex("[ \\t\\x0B\\f\\r]+"), " ")?.trim(),
+            s?.replace(Regex("\\r\\n?"), "\n")?.replace(Regex("[ \\t\\x0B\\f]*\\n[ \\t\\x0B\\f]*"), "\n")
+                ?.replace(Regex("\\n{3,}"), "\n\n")?.replace(Regex("[ \\t\\x0B\\f]+"), " ")?.trim(),
             max,
         )
 

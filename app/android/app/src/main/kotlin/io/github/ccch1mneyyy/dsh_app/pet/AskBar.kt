@@ -356,14 +356,19 @@ internal class AskBarView(
         setSwitch(on, switchShown)
     }
 
-    /** Her conversation as it is kept, oldest first; [fade] brings it in. Empty hides it. */
+    /**
+     * Her conversation as it is kept, oldest first; [fade] brings it in. Empty hides it. A reply
+     * of hers that came in before it (still being said, so not kept yet) stays under it.
+     */
     fun setRecent(lines: List<AskTarget.AskLine>, fade: Boolean) {
         val waiting = typing != null
+        val saying = live.map { (key, view) -> key to view.text.toString() }
         setTyping(false)
         log.removeAllViews()
         live.clear()
         lastFromUser = null
         for (line in lines) add(line.user, line.text, animate = false)
+        for ((key, text) in saying) live[key] = add(user = false, text = text, animate = false)
         scroll.visibility = if (log.childCount == 0) GONE else VISIBLE
         if (waiting) setTyping(true)
         followEnd = true

@@ -45,8 +45,11 @@ extension CompanionAgentAmbient on CompanionAgent {
     if (visit == null || !visit.active || running || ui == null || !ui.presentationAvailable || text.trim().isEmpty) {
       return false;
     }
+    final visitCurrent = visit.captureCurrent();
+    final role = visit.characterId;
     final shown = await ui.presentLine(id: 'screen-quip:$observedAtMs', text: text, emotion: emotion, speak: true);
-    if (shown) visit.rememberScreenLine(text, app: app, scene: scene);
+    // Her voice may have taken a while: a line said as one character is never kept as another's.
+    if (shown && visitCurrent() && visit.characterId == role) visit.rememberScreenLine(text, app: app, scene: scene);
     return shown;
   }
 
@@ -209,7 +212,7 @@ extension CompanionAgentAmbient on CompanionAgent {
         emotion: context['emotion'] as String? ?? 'neutral',
         speak: true,
       );
-      if (shown) {
+      if (shown && visitCurrent() && visit.characterId == role) {
         visit.rememberScreenLine(said, app: context['package_name'] as String?, scene: context['scene'] as String?);
       }
       return shown;

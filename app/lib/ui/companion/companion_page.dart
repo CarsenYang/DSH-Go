@@ -2634,7 +2634,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       for (final row in store.messages())
         if (companionScreenLineIn(row['id']! as String, session) && row['character_id'] == role)
           (at: DateTime.fromMillisecondsSinceEpoch(row['said_at_utc']! as int, isUtc: true), text: row['text']! as String),
-    ];
+    ]..sort((a, b) => a.at.compareTo(b.at));
     _savedScreenLines = (key: key, lines: lines);
     return lines;
   }
