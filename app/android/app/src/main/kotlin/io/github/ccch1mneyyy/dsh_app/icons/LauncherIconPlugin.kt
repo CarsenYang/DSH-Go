@@ -20,6 +20,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.github.ccch1mneyyy.dsh_app.launch.LaunchThemeSync
+import io.github.ccch1mneyyy.dsh_app.runtime.DshService
 import io.github.ccch1mneyyy.dsh_app.shortcuts.ShortcutsPlugin
 
 /**
@@ -114,7 +115,11 @@ class LauncherIconPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     main.post {
                         // The next launches' splash shows the new icon (Android 13+).
                         MainActivity.current?.get()?.let { LaunchThemeSync.sync(it) }
-                        if (now != null) result.success(mapOf("current" to now)) else result.error("failed", null, null)
+                        if (now != null) {
+                            // The engine's ongoing notification shows the same icon (DshService).
+                            DshService.updateNotification(context)
+                            result.success(mapOf("current" to now))
+                        } else result.error("failed", null, null)
                     }
                 }
             }

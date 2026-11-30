@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -20,6 +21,7 @@ import android.os.Looper
 import android.os.PowerManager
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.github.ccch1mneyyy.dsh_app.R
+import io.github.ccch1mneyyy.dsh_app.icons.LauncherIconRes
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
 
 /** Foreground service that keeps the local DSH process alive in the background. */
@@ -393,6 +395,9 @@ class DshService : Service() {
             if (voice != null) builder.setOnlyAlertOnce(true)
             return builder
                 .setSmallIcon(R.drawable.ic_stat_dsh)
+                // The shade shows the icon the launcher entry shows, whichever 桌面图标 was picked;
+                // the status bar keeps the monochrome silhouette above.
+                .setLargeIcon(Icon.createWithResource(context, LauncherIconRes.current(context)))
                 .setContentTitle(AppStrings.APP_NAME)
                 .setContentText(phoneLine ?: voice ?: text)
                 .setOngoing(true)
