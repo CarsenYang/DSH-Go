@@ -254,7 +254,7 @@ Yes. The code is in this repository under [AGPL-3.0](LICENSE); `sdk/` and `examp
 
 ## Build from source
 
-The following workflow targets **Linux x86_64**. The toolchain script currently defaults to JDK 17, Flutter 3.47.7 and the Android SDK/NDK. The app requires Dart `^3.13.5`. Prepare Bash, Git, curl, tar, unzip, xz, Python 3, zstd (for unpacking zstd-compressed deb archives when Python does not provide `compression.zstd`), file and standard GNU utilities. Resolving Ubuntu package locks again also requires gpgv.
+The following workflow targets **Linux x86_64** (macOS is covered below). The toolchain script currently defaults to JDK 17, Flutter 3.47.7 and the Android SDK/NDK. The app requires Dart `^3.13.5`. Prepare Bash, Git, curl, tar, unzip, xz, Python 3, zstd (for unpacking zstd-compressed deb archives when Python does not provide `compression.zstd`), file and standard GNU utilities. Resolving Ubuntu package locks again also requires gpgv.
 
 Start with the complete source tree and project assets. Fonts, images and other files declared in `app/pubspec.yaml` are build inputs. The following script generates the runtime bundle.
 
@@ -281,6 +281,16 @@ For an x86_64 APK, generate its runtime first:
 bash runtime/build-runtime.sh x86_64
 DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f x64 --keep-daemon
 ```
+
+Building the Android runtime on macOS needs no Linux VM. Install the Xcode command line tools and Homebrew `bash` and `xz` (`zstd` too when Python is older than 3.14), then use the macOS entrypoint:
+
+```bash
+brew install bash xz zstd
+bash runtime/build-runtime-macos.sh arm64-v8a
+DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f arm64 --keep-daemon
+```
+
+It runs the unmodified `runtime/build-runtime.sh` and only supplies the host tooling macOS lacks (bash 4, the repository's pinned Node version built for Darwin as host npm, and a `uname` compatibility shim). Output paths, pinned inputs and `runtimeVersion` match the Linux build. macOS's xz differs from CI's, so compressed archive bytes can differ; do not mix macOS and CI assets under one `runtimeVersion`. `runtime/test-host.sh` still requires a Linux host.
 
 Without `app/android/key.properties`, a local release build uses debug signing. It cannot replace an official installation signed with a different key. Use a test device and preserve existing data; do not uninstall your daily-use app just to resolve a signing mismatch. Do not commit signing keys or their configuration.
 

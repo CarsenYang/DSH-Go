@@ -255,7 +255,7 @@ Android 8 及以上。手机直接下载 Release 页面上的安装包即可，�
 
 ## 从源码构建
 
-以下流程面向 **Linux x86_64**。当前工具链脚本默认安装 JDK 17、Flutter 3.47.7 和 Android SDK/NDK；App 要求 Dart `^3.13.5`。准备 Bash、Git、curl、tar、unzip、xz、Python 3、zstd（Python 未提供 `compression.zstd` 时用于解包 zstd 压缩的 deb）、file 和常见 GNU 命令；重新解析 Ubuntu 软件包锁时还需要 gpgv。
+以下流程面向 **Linux x86_64**（macOS 见下文）。当前工具链脚本默认安装 JDK 17、Flutter 3.47.7 和 Android SDK/NDK；App 要求 Dart `^3.13.5`。准备 Bash、Git、curl、tar、unzip、xz、Python 3、zstd（Python 未提供 `compression.zstd` 时用于解包 zstd 压缩的 deb）、file 和常见 GNU 命令；重新解析 Ubuntu 软件包锁时还需要 gpgv。
 
 先取得完整源码和项目资源。`app/pubspec.yaml` 声明的字体、图片等都是构建输入，运行时包由下面的脚本生成。
 
@@ -282,6 +282,16 @@ DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f arm64 --keep-daemon
 bash runtime/build-runtime.sh x86_64
 DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f x64 --keep-daemon
 ```
+
+在 macOS 上构建 Android 运行时不需要 Linux 虚拟机：装好 Xcode 命令行工具和 Homebrew 的 `bash`、`xz`（Python 3.14 以下还需要 `zstd`），再用 macOS 入口：
+
+```bash
+brew install bash xz zstd
+bash runtime/build-runtime-macos.sh arm64-v8a
+DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f arm64 --keep-daemon
+```
+
+该入口调用未修改的 `runtime/build-runtime.sh`，只补齐 macOS 缺的宿主工具（bash 4、按仓库固定 Node 版本下载的 Darwin 版宿主 npm、`uname` 兼容层）。输出路径、固定输入和 `runtimeVersion` 与 Linux 构建一致。macOS 与 CI 的 xz 版本不同，压缩后的归档字节可能不同，不要把两边同一 `runtimeVersion` 的产物混用；`runtime/test-host.sh` 仍需要 Linux 主机。
 
 未配置 `app/android/key.properties` 时，本地 release 构建使用 debug 签名。它不能直接覆盖不同签名的官方安装包；请在测试设备上安装，保留已有数据，不要为解决签名冲突直接卸载正在使用的 App。发布签名与密钥文件不要提交到仓库。
 
