@@ -650,21 +650,7 @@ final _pages = <SettingsPageMeta>[
     links: const ['all-features'],
     row: false,
   ),
-  // 帮助与关于
-  SettingsPageMeta(
-    SettingsPageId.diagnostics,
-    title: (l) => l.phoneEngineDiagnostics,
-    group: _help,
-    keywords: (l) => l.searchKwDiagnostics,
-    links: const ['diagnostics'],
-  ),
-  SettingsPageMeta(
-    SettingsPageId.about,
-    title: (l) => l.hubAbout,
-    group: _help,
-    keywords: (l) => l.searchKwAbout,
-    links: const ['about'],
-  ),
+  // 帮助与关于 has no page of its own in this build.
   // The overview card.
   SettingsPageMeta(
     SettingsPageId.account,

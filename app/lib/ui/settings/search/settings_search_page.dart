@@ -252,7 +252,13 @@ typedef _IndexKey = ({bool androidFeatures, String locale});
 /// Older plugin titles use AppLocale.current even when passed a locale.
 final _searchIndexProvider = Provider.autoDispose.family<SettingsSearchIndex, _IndexKey>(
   (ref, key) => SettingsSearchIndex(
-    spots: [...SettingsIndex.spots, ...ref.watch(_pluginSpotsProvider)],
+    // Only spots whose page this build still has: 帮助与关于 (诊断, 关于,
+    // 社区) was removed, and a stored link must not resurrect it.
+    spots: [
+      for (final spot in SettingsIndex.spots)
+        if (SettingsIndex.pages.containsKey(spot.page)) spot,
+      ...ref.watch(_pluginSpotsProvider),
+    ],
     features: ref.watch(featureSectionsProvider),
     zh: lookupL10n(AppLocale.zhCN),
     en: lookupL10n(AppLocale.en),
