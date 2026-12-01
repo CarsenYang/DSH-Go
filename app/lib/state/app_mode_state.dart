@@ -35,6 +35,16 @@ class AppModeController extends Notifier<AppModeState> {
     // 工作 is the only mode this build offers: 伴侣 and 酒馆 both need the
     // on-device engine or the dsh-go bridge, and a remote-only shell has
     // neither. A mode stored by an older build opens 工作 instead.
+    //
+    // The await is load-bearing: an async body runs synchronously until its
+    // first await, and writing state while the notifier is still building is
+    // invalid. Without the gap the launch gate never sees `loaded` and the
+    // app sits on the bare backdrop forever (it did, on 2.0.0).
+    try {
+      await SharedPreferences.getInstance();
+    } catch (_) {
+      // No preferences backend (tests): 工作 all the same.
+    }
     if (!state.loaded) state = const AppModeState(startup: AppMode.work, loaded: true);
   }
 

@@ -25,18 +25,16 @@ Widget _app(Widget home) => ProviderScope(
 );
 
 void main() {
-  testWidgets('a launch opens straight into the startup mode, and back lands in 工作', (tester) async {
+  // This build offers 工作 only: 伴侣 and 酒馆 both need the on-device engine
+  // or the dsh-go bridge, and a remote-only shell has neither. A mode stored
+  // by an older build therefore opens 工作, and nothing else is offered.
+  testWidgets('a stored 酒馆 startup opens 工作, not the tavern', (tester) async {
     SharedPreferences.setMockInitialValues({AppModeController.key: 'tavern'});
     await tester.pumpWidget(_app(const ModeLaunch(child: Text('工作首页'))));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TavernHomePage), findsOneWidget);
-    expect(find.text('林晚'), findsOneWidget);
-
-    tester.state<NavigatorState>(find.byType(Navigator)).pop();
-    await tester.pumpAndSettle();
-    expect(find.byType(TavernHomePage), findsNothing);
     expect(find.text('工作首页'), findsOneWidget);
+    expect(find.byType(TavernHomePage), findsNothing);
   });
 
   testWidgets('工作 as the startup mode shows the home and opens nothing', (tester) async {
@@ -48,29 +46,15 @@ void main() {
     expect(find.byType(TavernHomePage), findsNothing);
   });
 
-  testWidgets('the 模式 sheet opens a mode and keeps the startup choice', (tester) async {
+  testWidgets('the 模式 sheet offers 工作 only', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    AppMode? opened;
     await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: ModeSheet(current: AppMode.work, onOpen: (mode) => opened = mode),
-        ),
-      ),
+      _app(Scaffold(body: ModeSheet(current: AppMode.work, onOpen: (_) {}))),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('工作'), findsWidgets);
-    expect(find.text('伙伴小屋'), findsOneWidget);
-    expect(find.text('酒馆'), findsWidgets);
-
-    await tester.tap(find.byKey(const ValueKey('mode-row-tavern')));
-    expect(opened, AppMode.tavern);
-
-    // 启动时进入 › 酒馆.
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('mode-startup')), matching: find.text('酒馆')));
-    await tester.pumpAndSettle();
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(AppModeController.key), 'tavern');
+    expect(find.text('伙伴小屋'), findsNothing);
+    expect(find.text('酒馆'), findsNothing);
   });
 }

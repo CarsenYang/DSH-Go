@@ -100,7 +100,6 @@ class ModeSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
-    final startup = ref.watch(appModeProvider.select((s) => s.startup));
     String subtitle(AppMode mode) => switch (mode) {
       AppMode.work => l10n.modeWorkSubtitle,
       AppMode.companion => l10n.companionEntrySubtitle,
@@ -134,19 +133,8 @@ class ModeSheet extends ConsumerWidget {
                 ),
             ],
           ),
-          SheetGroup(
-            margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
-            children: [
-              SettingsSegmentTile<AppMode>(
-                key: const ValueKey('mode-startup'),
-                title: l10n.modeStartup,
-                tinted: false,
-                segments: [for (final mode in offeredAppModes) PillSegment(mode, appModeShortLabel(l10n, mode))],
-                selected: startup,
-                onChanged: (mode) => unawaited(ref.read(appModeProvider.notifier).setStartup(mode)),
-              ),
-            ],
-          ),
+          // 启动时进入 is gone: with one mode there is nothing to choose, and a
+          // one-segment [SegmentedPill] asserts (segments.length >= 2).
           const SizedBox(height: 4),
         ],
       ),
