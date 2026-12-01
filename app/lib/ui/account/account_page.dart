@@ -423,6 +423,11 @@ class ApiKeySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The key kept in the app is pushed into the *on-device* engine on
+    // connect; a remote host owns its own credential, edited where the models
+    // are (设置 › 模型). Showing this field for a remote host would only offer
+    // to store a key that nothing on that host would ever read.
+    if (!ref.watch(accountHostIsLocalProvider)) return const SizedBox.shrink();
     final hasKey = ref.watch(settingsProvider.select((s) => s.hasApiKey));
     return SettingsSection(title: 'API Key', children: [const ApiKeyTile(), if (hasKey) const BalanceSettingsLine()]);
   }
