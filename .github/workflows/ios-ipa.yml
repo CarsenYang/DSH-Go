@@ -1,23 +1,24 @@
-# Builds an unsigned iOS IPA on a macOS runner and uploads it as an artifact.
+# The only workflow in this fork: an unsigned iOS IPA on a macOS runner,
+# uploaded as an artifact that TrollStore (巨魔) can install.
 #
-# Why unsigned: TrollStore (巨魔) signs the app itself when it installs it, so
-# this job needs no Apple certificate, no provisioning profile, no secrets and
-# no paid developer account.
+# Why unsigned: TrollStore signs the app itself when it installs it, so this
+# job needs no Apple certificate, no provisioning profile, no secrets and no
+# paid developer account.
 #
 # How to use it:
-#   1. Actions → "iOS unsigned IPA" → Run workflow (pick the branch)
-#   2. Wait for the run, open it, download the "DSH-Go-unsigned-ipa" artifact
-#   3. Unzip it to get DSH-Go-unsigned.ipa and open that with TrollStore
+#   1. Every push to main builds once. To rebuild by hand: Actions → "iOS IPA"
+#      → Run workflow (pick main).
+#   2. Wait for the run, open it, download the "DSH-Go-unsigned-ipa" artifact.
+#   3. Unzip it to get DSH-Go-unsigned.ipa and open that with TrollStore.
 #
 # The app is built without the on-device engine: it connects to a remote DSH
-# (an SSH host, or a Web host added by address and account), which is all the
+# (a Web host added by address and account, or an SSH host), which is all an
 # iPhone needs when DSH already runs on a server.
-name: iOS unsigned IPA
+name: iOS IPA
 
 on:
   workflow_dispatch:
   push:
-    # Every push to main builds once: this fork has one job, the IPA.
     branches: [main]
 
 permissions:
