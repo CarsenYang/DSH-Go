@@ -158,7 +158,7 @@ class ModeSheet extends ConsumerWidget {
 /// on the phone itself: it has nothing to do with a remote DSH host, so the
 /// remote-only shell leaves it out of the pickers (the enum keeps the value so
 /// a stored startup mode still decodes).
-const offeredAppModes = [AppMode.work, AppMode.companion];
+const offeredAppModes = [AppMode.work];
 
 /// One word per mode, for the startup switch.
 String appModeShortLabel(L10n l10n, AppMode mode) => switch (mode) {

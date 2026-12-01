@@ -32,22 +32,16 @@ class AppModeController extends Notifier<AppModeState> {
   }
 
   Future<void> _load() async {
-    var startup = AppMode.work;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = AppMode.values.asNameMap()[prefs.getString(key)];
-      // 酒馆 is not part of this build (no picker offers it); a choice stored
-      // by an older one must not open a mode that no longer exists.
-      startup = stored == AppMode.tavern ? AppMode.work : (stored ?? AppMode.work);
-    } catch (_) {
-      // No preferences backend (tests) or an unreadable store: 工作.
-    }
-    // A choice made while reading back wins over the stored value.
-    if (!state.loaded) state = AppModeState(startup: startup, loaded: true);
+    // 工作 is the only mode this build offers: 伴侣 and 酒馆 both need the
+    // on-device engine or the dsh-go bridge, and a remote-only shell has
+    // neither. A mode stored by an older build opens 工作 instead.
+    if (!state.loaded) state = const AppModeState(startup: AppMode.work, loaded: true);
   }
 
   Future<void> setStartup(AppMode mode) async {
-    final effective = mode == AppMode.tavern ? AppMode.work : mode;
+    // This build offers 工作 only: 伴侣 and 酒馆 need the local engine or the
+    // bridge, neither of which a remote-only shell has.
+    final effective = AppMode.work;
     state = AppModeState(startup: effective, loaded: true);
     try {
       final prefs = await SharedPreferences.getInstance();

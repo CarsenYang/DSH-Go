@@ -11,7 +11,9 @@ class QuickPanelPrefs {
   const QuickPanelPrefs({this.swipe = true, this.items = defaultItems});
 
   /// What an install that never chose anything lists.
-  static const defaultItems = [DrawerDestination.plugins, DrawerDestination.engine, DrawerDestination.settings];
+  /// 插件 and 引擎 are not offered by this build: both need the on-device
+  /// engine or the dsh-go bridge, and a remote host runs neither.
+  static const defaultItems = [DrawerDestination.remote, DrawerDestination.settings];
 
   /// A left swipe over the chat opens the panel.
   final bool swipe;
