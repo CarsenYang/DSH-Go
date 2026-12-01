@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
-import '../../runtime/local_footprint.dart';
-import '../../runtime/runtime_state.dart';
 import '../../state/connection_state.dart';
 import '../../remote/web/web_host_config.dart';
 import '../../state/hosts_state.dart';
@@ -61,14 +59,6 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
 
   /// A host added while this phone has nothing to run on (no runtime, first
   /// run) is the one to use: take it at once instead of a second tap.
-  Future<void> _addSsh() async {
-    final saved = await Navigator.of(context)
-        .push<SshHostConfig>(MaterialPageRoute(builder: (_) => const SshHostFormPage()));
-    if (saved == null || !mounted) return;
-    final nothingHere = ref.read(localRuntimeProvider).status.runtimeMissing;
-    if (nothingHere && ref.read(activeHostProvider).isLocal) await _use(HostRef.ssh(saved.id));
-  }
-
   Future<void> _addWeb() async {
     final saved = await Navigator.of(context).push<WebHostConfig>(
       MaterialPageRoute(builder: (_) => const WebHostFormPage()),
@@ -106,26 +96,6 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
               tinted: false,
               title: l10n.commonAdd,
               onTap: () => unawaited(_addWeb()),
-            ),
-          ],
-        ),
-        SettingsSection(
-          title: l10n.remoteSshHosts,
-          footer: Text(l10n.remoteSshRequirements),
-          children: [
-            for (final h in ssh)
-              _SshRow(
-                config: h,
-                active: active == HostRef.ssh(h.id),
-                onTap: () => unawaited(_use(HostRef.ssh(h.id))),
-                onEdit: () => push(SshHostFormPage(existing: h)),
-              ),
-            SettingsTile(
-              icon: AppIcons.add,
-              tinted: false,
-              spot: Spots.addSshHost,
-              subtitle: ssh.isEmpty ? l10n.remoteSshDirect : null,
-              onTap: () => unawaited(_addSsh()),
             ),
           ],
         ),
@@ -174,7 +144,6 @@ class _ActiveCard extends ConsumerWidget {
     void reconnect() => ref.read(remoteConnectionProvider(active).notifier).retry();
     final failed = status.phase == HostLinkPhase.failed && error != null;
     // No runtime on this phone: 本机 is nowhere to go back to.
-    final canGoLocal = ref.watch(localRuntimeProvider.select((s) => !s.status.runtimeMissing));
     return OverviewCard(
       leading: OverviewGlyph(hostKindIcon(active.kind), tint: hostKindTint(active.kind)),
       title: Text(l10n.remoteActiveHost(name)),
@@ -205,12 +174,8 @@ class _ActiveCard extends ConsumerWidget {
           ],
         ),
       ),
-      trailing: canGoLocal
-          ? _EdgeTextButton(
-              label: l10n.remoteSwitchToPhone,
-              onPressed: () => ref.read(activeHostProvider.notifier).select(HostRef.local),
-            )
-          : null,
+      // No 切回本机: this build has no on-device engine to go back to.
+      trailing: null,
       footer: failed
           ? Padding(
               padding: const EdgeInsets.only(left: OverviewCard.inset, right: OverviewCard.inset - 12),
@@ -301,34 +266,6 @@ class _HostState extends StatelessWidget {
 }
 
 /// A trailing text button whose label ends exactly at the row's 16dp edge.
-class _EdgeTextButton extends StatelessWidget {
-  const _EdgeTextButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  /// Horizontal padding inside the button.
-  static const _pad = 8.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.translate(
-      // Row padding (12) + button padding (8) − nudge (4) = 16 to the label.
-      offset: const Offset(SettingsMetrics.trailingPad + _pad - SettingsMetrics.inset, 0),
-      child: TextButton(
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: _pad),
-          minimumSize: const Size(0, 40),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        onPressed: onPressed,
-        child: Text(label),
-      ),
-    );
-  }
-}
-
-/// A trailing 20dp icon button whose glyph ends at the row's 16dp edge.
 class _EdgeIconButton extends StatelessWidget {
   const _EdgeIconButton({required this.icon, required this.tooltip, required this.onPressed});
 
@@ -347,38 +284,6 @@ class _EdgeIconButton extends StatelessWidget {
         color: DshColors.of(context).textTertiary,
         icon: icon,
         onPressed: onPressed,
-      ),
-    );
-  }
-}
-
-class _SshRow extends ConsumerWidget {
-  const _SshRow({required this.config, required this.active, required this.onTap, required this.onEdit});
-
-  final SshHostConfig config;
-  final bool active;
-  final VoidCallback onTap;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final view = active ? watchHostStatus(ref, HostRef.ssh(config.id)) : null;
-    return Semantics(
-      selected: active,
-      inMutuallyExclusiveGroup: true,
-      child: SettingsTile(
-        icon: hostKindIcon(HostKind.ssh),
-        tinted: false,
-        title: config.name,
-        subtitle: config.address,
-        onTap: onTap,
-        value: view == null ? null : _HostState(view),
-        trailing: _EdgeIconButton(
-          icon: const Icon(AppIcons.configure, size: 20),
-          tooltip: l10n.commonEdit,
-          onPressed: onEdit,
-        ),
       ),
     );
   }

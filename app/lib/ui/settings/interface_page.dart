@@ -23,7 +23,6 @@ import '../shell/page_frame.dart';
 import '../shell/quick_panel.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
-import '../web/dsh_web_launcher.dart';
 import 'quick_panel_items_sheet.dart';
 import 'settings_widgets.dart';
 
@@ -62,23 +61,6 @@ class InterfacePage extends ConsumerWidget {
               subtitle: l10n.hubChatSuggestionsHint,
               value: settings.chatSuggestions,
               onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setChatSuggestions(v)),
-            ),
-          ],
-        ),
-        SettingsSection(
-          title: l10n.commonWeb,
-          spot: Spots.webApp,
-          children: [
-            SettingsTile(
-              spot: Spots.openWeb,
-              // The active host's DSH Web, on top of the native interface.
-              onTap: () => openDshWeb(context, ref),
-            ),
-            SettingsSwitchTile(
-              spot: Spots.webPhoneLayout,
-              subtitle: l10n.hubSettingsWebPhoneLayoutHint,
-              value: settings.webPhoneLayout,
-              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setWebPhoneLayout(v)),
             ),
           ],
         ),
