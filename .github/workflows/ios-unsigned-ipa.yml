@@ -17,11 +17,8 @@ name: iOS unsigned IPA
 on:
   workflow_dispatch:
   push:
+    # Every push to main builds once: this fork has one job, the IPA.
     branches: [main]
-    paths:
-      - 'app/**'
-      - 'packages/**'
-      - '.github/workflows/ios-unsigned-ipa.yml'
 
 permissions:
   contents: read
