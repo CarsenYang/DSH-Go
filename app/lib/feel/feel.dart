@@ -129,7 +129,9 @@ ValueChanged<bool>? feelToggle(ValueChanged<bool>? onChanged) => onChanged == nu
 
 @immutable
 class FeelPrefs {
-  const FeelPrefs({this.haptics = true, this.streamHaptics = true, this.sounds = true, this.launchSound = true});
+  // The launch sound is off until someone asks for it: an app that makes noise
+  // on every cold start is a surprise, not a feature.
+  const FeelPrefs({this.haptics = true, this.streamHaptics = true, this.sounds = true, this.launchSound = false});
 
   final bool haptics;
 
@@ -202,7 +204,7 @@ abstract final class Feel {
         haptics: stored.getBool(_hapticsKey) ?? true,
         streamHaptics: stored.getBool(_streamKey) ?? true,
         sounds: stored.getBool(_soundsKey) ?? true,
-        launchSound: stored.getBool(_launchKey) ?? true,
+        launchSound: stored.getBool(_launchKey) ?? false,
       );
       prefsLoaded.complete();
       try {
