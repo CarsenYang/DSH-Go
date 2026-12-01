@@ -22,7 +22,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ios-ipa-${{ github.ref }}
@@ -78,6 +78,21 @@ jobs:
           (cd build-ipa && zip -qry ../DSH-Go-unsigned.ipa Payload)
           ls -lh DSH-Go-unsigned.ipa
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" || true
+
+      # A release asset is a public link: the phone, another agent, or a plain
+      # browser can fetch it with no token at all — artifacts need one, which
+      # is why a shared PAT kept expiring as the only way in.
+      - name: Publish the IPA as a release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="build-${GITHUB_RUN_NUMBER}"
+          title="DSH Go ${GITHUB_SHA::7}"
+          notes="Unsigned iOS IPA (TrollStore). Built from main at ${GITHUB_SHA}."
+          gh release create "$tag" DSH-Go-unsigned.ipa --title "$title" --notes "$notes" --latest \
+            || gh release upload "$tag" DSH-Go-unsigned.ipa --clobber
 
       - uses: actions/upload-artifact@v4
         with:
