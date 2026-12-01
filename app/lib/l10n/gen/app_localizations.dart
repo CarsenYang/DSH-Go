@@ -16440,6 +16440,12 @@ abstract class L10n {
   /// **'{count} 项'**
   String engineSettingsGroupCount(int count);
 
+  /// No description provided for @engineAccountRemoteSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台主机跑在服务器上：在网页版登录账号后，回到这里就会显示'**
+  String get engineAccountRemoteSignIn;
+
   /// No description provided for @featuresCordisSubtitle.
   ///
   /// In zh, this message translates to:
@@ -38261,6 +38267,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'在「{path}」里调整'**
   String shellQuickPanelHint(String path);
+
+  /// No description provided for @shellGroupBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组'**
+  String get shellGroupBy;
+
+  /// No description provided for @shellGroupDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'按时间'**
+  String get shellGroupDay;
+
+  /// No description provided for @shellGroupWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'按工作区'**
+  String get shellGroupWorkspace;
+
+  /// No description provided for @shellNoWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'未指定工作区'**
+  String get shellNoWorkspace;
 
   /// No description provided for @speechReadAloud.
   ///

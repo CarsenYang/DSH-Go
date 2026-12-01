@@ -48,7 +48,6 @@ class InterfacePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final mode = ref.watch(uiModeProvider.select((s) => s.mode));
     final settings = ref.watch(settingsProvider);
     final tableTint = ref.watch(tableTintProvider);
     final engine = ref.watch(engineSettingsProvider).value;
@@ -71,27 +70,6 @@ class InterfacePage extends ConsumerWidget {
           ],
         ),
         SettingsSection(
-          title: l10n.hubInterfaceHome,
-          spot: Spots.uiMode,
-          children: [
-            for (final m in UiMode.values)
-              Semantics(
-                checked: m == mode,
-                inMutuallyExclusiveGroup: true,
-                child: SettingsTile(
-                  key: ValueKey('ui-mode-${m.name}'),
-                  title: m.label,
-                  subtitle: m == UiMode.web ? l10n.hubInterfaceWebHint : null,
-                  trailing: SizedBox.square(
-                    dimension: 32,
-                    child: Icon(m == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
-                  ),
-                  onTap: () => choose(context, ref, m),
-                ),
-              ),
-          ],
-        ),
-        SettingsSection(
           title: l10n.hubStartPage,
           children: [
             SettingsSwitchTile(
@@ -108,10 +86,8 @@ class InterfacePage extends ConsumerWidget {
           children: [
             SettingsTile(
               spot: Spots.openWeb,
-              // The active host's DSH Web; in 网页模式 it is the home underneath.
-              onTap: () => mode == UiMode.web
-                  ? Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst)
-                  : openDshWeb(context, ref),
+              // The active host's DSH Web, on top of the native interface.
+              onTap: () => openDshWeb(context, ref),
             ),
             SettingsSwitchTile(
               spot: Spots.webPhoneLayout,

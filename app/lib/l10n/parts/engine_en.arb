@@ -374,5 +374,6 @@
   "engineFieldEditOnWeb": "Edit this item on the web",
   "engineSettingsHostChanged": "The host changed. Reopen these settings to edit.",
   "engineSecretTargetChanged": "This field changed. Reopen it to edit.",
-  "engineSettingsGroupCount": "{count, plural, =1{1 setting} other{{count} settings}}"
+  "engineSettingsGroupCount": "{count, plural, =1{1 setting} other{{count} settings}}",
+  "engineAccountRemoteSignIn": "This host runs on a server: sign in there in the web app, then come back"
 }

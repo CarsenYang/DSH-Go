@@ -634,5 +634,9 @@
         "type": "String"
       }
     }
-  }
+  },
+  "shellGroupBy": "分组",
+  "shellGroupDay": "按时间",
+  "shellGroupWorkspace": "按工作区",
+  "shellNoWorkspace": "未指定工作区"
 }

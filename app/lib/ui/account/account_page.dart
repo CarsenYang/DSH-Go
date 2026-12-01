@@ -138,7 +138,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 onSignOut: _confirmSignOut,
               ),
               AccountPhase.signingIn => _SigningInView(state: state),
-              _ => _SignedOutView(state: state, onSignIn: _signIn),
+              _ => _SignedOutView(state: state, onSignIn: _signIn, canSignIn: ref.watch(accountHostIsLocalProvider)),
             },
           ),
         ),
@@ -333,10 +333,14 @@ class _SigningInView extends StatelessWidget {
 // ── Signed out ───────────────────────────────────────────────────────────────
 
 class _SignedOutView extends StatelessWidget {
-  const _SignedOutView({required this.state, required this.onSignIn});
+  const _SignedOutView({required this.state, required this.onSignIn, this.canSignIn = true});
 
   final AccountState state;
   final VoidCallback onSignIn;
+
+  /// False on a remote host: its account can be read, but sign-in needs this
+  /// phone's loopback callback.
+  final bool canSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +383,7 @@ class _SignedOutView extends StatelessWidget {
                 const SizedBox(height: 12),
                 const AccountFacts(),
                 const SizedBox(height: 16),
-                if (unsupported)
+                if (unsupported || !canSignIn)
                   Text(
                     l10n.engineAccountUnsupported,
                     textAlign: TextAlign.center,

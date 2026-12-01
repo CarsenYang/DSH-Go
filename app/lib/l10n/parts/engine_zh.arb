@@ -719,5 +719,6 @@
         "type": "int"
       }
     }
-  }
+  },
+  "engineAccountRemoteSignIn": "这台主机跑在服务器上：在网页版登录账号后，回到这里就会显示"
 }

@@ -9385,6 +9385,9 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get engineAccountRemoteSignIn => 'This host runs on a server: sign in there in the web app, then come back';
+
+  @override
   String get featuresCordisSubtitle => 'Dynamic plugins · Cleared when the engine restarts';
 
   @override
@@ -22027,6 +22030,18 @@ class L10nEn extends L10n {
   String shellQuickPanelHint(String path) {
     return 'Change these in $path';
   }
+
+  @override
+  String get shellGroupBy => 'Group by';
+
+  @override
+  String get shellGroupDay => 'Time';
+
+  @override
+  String get shellGroupWorkspace => 'Workspace';
+
+  @override
+  String get shellNoWorkspace => 'No workspace';
 
   @override
   String get speechReadAloud => 'Read aloud';

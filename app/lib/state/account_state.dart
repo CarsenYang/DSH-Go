@@ -30,17 +30,27 @@ export 'account_api.dart';
 
 // ── Dependencies (overridable in tests) ─────────────────────────────────────
 
-/// Account API of the on-device engine; null until it is running and connected.
+/// Account API of the active host — on-device or remote.
 ///
-/// Only the local engine qualifies: the browser on this phone must reach the
-/// Host's `/oauth/callback`, and a remote Host's loopback is not reachable.
+/// A remote host owns the same grant and answers the same `account/*`
+/// namespace, so its sign-in state, profile and balance read exactly like the
+/// local engine's. Only *starting* a sign-in is phone-local: the browser on
+/// this phone must reach the Host's `/oauth/callback`, which a remote Host
+/// does not expose (an empty callback origin is never sent to one).
 final accountApiProvider = Provider<AccountApi?>((ref) {
-  final conn = ref.watch(localConnectionProvider).value;
-  if (conn == null || !conn.isLocal) return null;
+  final conn = ref.watch(activeConnectionProvider).value;
+  if (conn == null) return null;
+  if (!conn.isLocal) return DshAccountApi(conn.client, callbackOrigin: '');
   final origin = loopbackCallbackOrigin(ref.read(localRuntimeProvider).status.baseUrl);
   if (origin == null) return null;
   return DshAccountApi(conn.client, callbackOrigin: origin);
 });
+
+/// False while the active host runs elsewhere: its account state is readable,
+/// but signing in from this phone is not offered.
+final accountHostIsLocalProvider = Provider<bool>(
+  (ref) => ref.watch(activeConnectionProvider).value?.isLocal ?? true,
+);
 
 /// Opens Platform pages (authorization, top-up) outside the app's WebView.
 abstract interface class AccountBrowser {
@@ -342,6 +352,9 @@ class AccountController extends Notifier<AccountState> {
   /// authorization page opens with Platform's `theme` matching [brightness].
   Future<SignInResult> signIn({Brightness? brightness}) {
     if (state.signedIn) return Future.value(SignInResult.success);
+    // The Host only accepts a loopback callback origin, so a remote host can
+    // never be signed in from this phone; its state is still readable.
+    if (!ref.read(accountHostIsLocalProvider)) return Future.value(SignInResult.failed);
     if (state.phase == AccountPhase.unsupported) return Future.value(SignInResult.failed);
     if (brightness != null) _theme = brightness;
     if (_run case final run?) {

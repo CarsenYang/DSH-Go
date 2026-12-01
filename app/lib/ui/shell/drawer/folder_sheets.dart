@@ -33,6 +33,7 @@ class DrawerViewSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final sort = ref.watch(drawerViewProvider.select((v) => v.sort));
+    final group = ref.watch(drawerViewProvider.select((v) => v.group));
     final hasFolders = ref.watch(drawerViewProvider.select((v) => v.folders.isNotEmpty));
     return SafeArea(
       top: false,
@@ -54,6 +55,21 @@ class DrawerViewSheet extends ConsumerWidget {
               ],
               selected: sort,
               onChanged: (value) => ref.read(drawerViewProvider.notifier).setSort(value),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset + 8, 0, SheetTitleBar.inset, 8),
+            child: Semantics(header: true, child: Text(l10n.shellGroupBy, style: groupTitleStyle(context))),
+          ),
+          Padding(
+            padding: _groupMargin.copyWith(bottom: 16),
+            child: SegmentedPill<DrawerGroup>(
+              segments: [
+                PillSegment(DrawerGroup.day, l10n.shellGroupDay),
+                PillSegment(DrawerGroup.workspace, l10n.shellGroupWorkspace),
+              ],
+              selected: group,
+              onChanged: (value) => ref.read(drawerViewProvider.notifier).setGroup(value),
             ),
           ),
           SheetGroup(

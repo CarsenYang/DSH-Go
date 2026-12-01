@@ -96,6 +96,15 @@ class DrawerFolder {
 }
 
 /// The drawer's list order.
+/// How the list groups conversations below 置顶 and the folders.
+enum DrawerGroup {
+  /// By day of the sort key (the default).
+  day,
+
+  /// By the workspace (`cwd`) the conversation runs in.
+  workspace,
+}
+
 enum DrawerSort {
   /// Latest activity first (the host's `updatedAt`).
   activity,
@@ -106,7 +115,12 @@ enum DrawerSort {
 
 /// The drawer's view of one host: folders in display order and the sort.
 class DrawerView {
-  const DrawerView({this.loaded = false, this.folders = const [], this.sort = DrawerSort.activity});
+  const DrawerView({
+    this.loaded = false,
+    this.folders = const [],
+    this.sort = DrawerSort.activity,
+    this.group = DrawerGroup.day,
+  });
 
   factory DrawerView.fromJson(Object? json) {
     final map = json is Map ? json : const {};
@@ -120,16 +134,19 @@ class DrawerView {
             if (DrawerFolder.fromJson(raw) case final f? when seen.add(f.id)) f,
       ],
       sort: map['sort'] == 'created' ? DrawerSort.created : DrawerSort.activity,
+      group: map['group'] == 'workspace' ? DrawerGroup.workspace : DrawerGroup.day,
     );
   }
 
   final bool loaded;
   final List<DrawerFolder> folders;
   final DrawerSort sort;
+  final DrawerGroup group;
 
   Map<String, Object?> toJson() => {
     'folders': [for (final f in folders) f.toJson()],
     'sort': sort.name,
+    'group': group.name,
   };
 
   DrawerFolder? byId(String? id) {
@@ -146,8 +163,12 @@ class DrawerView {
       for (final id in f.sessionIds) id: f.id,
   };
 
-  DrawerView copyWith({List<DrawerFolder>? folders, DrawerSort? sort}) =>
-      DrawerView(loaded: loaded, folders: folders ?? this.folders, sort: sort ?? this.sort);
+  DrawerView copyWith({List<DrawerFolder>? folders, DrawerSort? sort, DrawerGroup? group}) => DrawerView(
+    loaded: loaded,
+    folders: folders ?? this.folders,
+    sort: sort ?? this.sort,
+    group: group ?? this.group,
+  );
 }
 
 /// [DrawerView] of the active host, in shared preferences.
@@ -354,6 +375,8 @@ class DrawerViewController extends Notifier<DrawerView> {
   });
 
   Future<void> setSort(DrawerSort sort) => _update((view) => view.copyWith(sort: sort));
+
+  Future<void> setGroup(DrawerGroup group) => _update((view) => view.copyWith(group: group));
 
   /// Drops only confirmed deleted members, including the last session in a
   /// folder; unlike a guessed empty inventory this is authoritative.
@@ -647,6 +670,14 @@ final class FolderBlock extends DrawerBlock {
   final DrawerFolder folder;
 }
 
+/// The rest, by the workspace the conversation runs in.
+final class WorkspaceBlock extends DrawerBlock {
+  const WorkspaceBlock(this.label, super.items);
+
+  /// Short name of the workspace (its last path segment).
+  final String label;
+}
+
 /// The rest, by day of the sort key.
 final class DayBlock extends DrawerBlock {
   const DayBlock(this.day, super.items);
@@ -716,15 +747,38 @@ List<DrawerBlock> drawerBlocks({
       ]),
     );
   }
+  final loose = [
+    for (final s in sorted)
+      if (!folderOf.containsKey(s.sessionId) && !pinnedSet.contains(s.sessionId)) s,
+  ];
+  if (view.group == DrawerGroup.workspace) {
+    // One block per workspace, in the order its newest conversation appears.
+    final byCwd = <String, List<SessionSummary>>{};
+    for (final s in loose) {
+      byCwd.putIfAbsent(s.cwd ?? '', () => []).add(s);
+    }
+    for (final entry in byCwd.entries) {
+      blocks.add(WorkspaceBlock(workspaceLabelOf(entry.key), entry.value));
+    }
+    return blocks;
+  }
   final days = <SessionDay, List<SessionSummary>>{};
-  for (final s in sorted) {
-    if (folderOf.containsKey(s.sessionId) || pinnedSet.contains(s.sessionId)) continue;
+  for (final s in loose) {
     days.putIfAbsent(sessionDayOf(keyOf(s), now), () => []).add(s);
   }
   for (final day in SessionDay.values) {
     if (days[day] case final items?) blocks.add(DayBlock(day, items));
   }
   return blocks;
+}
+
+/// Short name of a workspace path: its last segment, or 未指定工作区 when the
+/// conversation names none.
+String workspaceLabelOf(String cwd) {
+  final trimmed = cwd.trim();
+  if (trimmed.isEmpty) return appL10n.shellNoWorkspace;
+  final segments = [for (final part in trimmed.split('/')) if (part.isNotEmpty) part];
+  return segments.isEmpty ? appL10n.shellNoWorkspace : segments.last;
 }
 
 /// What 全选 picks: every conversation on screen (members of a collapsed

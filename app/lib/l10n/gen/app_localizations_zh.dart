@@ -8855,6 +8855,9 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get engineAccountRemoteSignIn => '这台主机跑在服务器上：在网页版登录账号后，回到这里就会显示';
+
+  @override
   String get featuresCordisSubtitle => '动态插件 · 引擎重启后清空';
 
   @override
@@ -20828,6 +20831,18 @@ class L10nZh extends L10n {
   String shellQuickPanelHint(String path) {
     return '在「$path」里调整';
   }
+
+  @override
+  String get shellGroupBy => '分组';
+
+  @override
+  String get shellGroupDay => '按时间';
+
+  @override
+  String get shellGroupWorkspace => '按工作区';
+
+  @override
+  String get shellNoWorkspace => '未指定工作区';
 
   @override
   String get speechReadAloud => '朗读';

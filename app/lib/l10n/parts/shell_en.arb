@@ -285,5 +285,9 @@
         "type": "String"
       }
     }
-  }
+  },
+  "shellGroupBy": "Group by",
+  "shellGroupDay": "Time",
+  "shellGroupWorkspace": "Workspace",
+  "shellNoWorkspace": "No workspace"
 }

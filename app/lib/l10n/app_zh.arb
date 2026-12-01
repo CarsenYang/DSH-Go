@@ -5247,6 +5247,7 @@
       }
     }
   },
+  "engineAccountRemoteSignIn": "这台主机跑在服务器上：在网页版登录账号后，回到这里就会显示",
   "featuresCordisSubtitle": "动态插件 · 引擎重启后清空",
   "featuresCordisUnavailable": "这个连接看不到 Cordis",
   "featuresCordisRemoteUnavailable": "经 DSH Remote 中转时不可用",
@@ -12482,6 +12483,10 @@
       }
     }
   },
+  "shellGroupBy": "分组",
+  "shellGroupDay": "按时间",
+  "shellGroupWorkspace": "按工作区",
+  "shellNoWorkspace": "未指定工作区",
   "speechReadAloud": "朗读",
   "speechReadAloudStop": "停止朗读",
   "speechReadSection": "朗读",
