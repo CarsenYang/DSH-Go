@@ -264,6 +264,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
         onStart: () => _onDragStart(_drawer),
         onDelta: (dx) => _onDragDelta(_drawer, _drawerWidth(context), dx),
         onEnd: (velocity) => _onDragEnd(_drawer, _drawerWidth(context), velocity),
+        // A rightward drag inside a table or a code block belongs to that
+        // block; only an edge swipe opens the drawer.
+        edgeOnly: true,
         debugOwner: this,
       ),
       (_) {},

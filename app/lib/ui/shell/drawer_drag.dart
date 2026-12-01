@@ -43,8 +43,20 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
     required this.onStart,
     required this.onDelta,
     required this.onEnd,
+    this.edgeOnly = false,
+    this.edgeWidth = 28,
     super.debugOwner,
   });
+
+  /// Only start opening from the screen's left edge. A chat table or a code
+  /// block scrolls horizontally under the same finger, and a rightward drag
+  /// inside one used to win the arena here at 8 px (before the Scrollable's
+  /// own slop) — so the table never moved back and the drawer opened instead.
+  /// Closing an open drawer stays full-width: nothing scrolls behind it then.
+  final bool edgeOnly;
+
+  /// How wide that edge is, in logical pixels.
+  final double edgeWidth;
 
   /// 抽屉当前是否已经打开(哪怕只开了一部分)。
   ///
@@ -93,10 +105,13 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
   @override
   String get debugDescription => 'drawer drag';
 
+  bool _fromEdge = true;
+
   @override
   void addAllowedPointer(PointerDownEvent event) {
     _accum = Offset.zero;
     _accepted = false;
+    _fromEdge = event.position.dx <= edgeWidth;
     _velocity = VelocityTracker.withKind(event.kind);
     startTrackingPointer(event.pointer, event.transform);
     // 抽屉开着也**不能**在这里表态:立刻 accept 会让竞技场当场拒掉同一点位上
@@ -126,6 +141,11 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
       final open = isOpen();
       final towards = _accum.dx * openingSign;
       if (open || towards > 0) {
+        if (!open && edgeOnly && !_fromEdge) {
+          resolve(GestureDisposition.rejected);
+          stopTrackingPointer(event.pointer);
+          return;
+        }
         if (!open && !opensAfter(towards, event.kind)) return;
         _accepted = true;
         onStart();
