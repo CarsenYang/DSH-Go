@@ -116,7 +116,7 @@ class ModeSheet extends ConsumerWidget {
           SheetGroup(
             margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
             children: [
-              for (final mode in AppMode.values)
+              for (final mode in offeredAppModes)
                 Semantics(
                   key: ValueKey('mode-row-${mode.name}'),
                   selected: mode == current,
@@ -141,7 +141,7 @@ class ModeSheet extends ConsumerWidget {
                 key: const ValueKey('mode-startup'),
                 title: l10n.modeStartup,
                 tinted: false,
-                segments: [for (final mode in AppMode.values) PillSegment(mode, appModeShortLabel(l10n, mode))],
+                segments: [for (final mode in offeredAppModes) PillSegment(mode, appModeShortLabel(l10n, mode))],
                 selected: startup,
                 onChanged: (mode) => unawaited(ref.read(appModeProvider.notifier).setStartup(mode)),
               ),
@@ -153,6 +153,12 @@ class ModeSheet extends ConsumerWidget {
     );
   }
 }
+
+/// The modes this build offers. 酒馆 is a self-contained Dart engine that runs
+/// on the phone itself: it has nothing to do with a remote DSH host, so the
+/// remote-only shell leaves it out of the pickers (the enum keeps the value so
+/// a stored startup mode still decodes).
+const offeredAppModes = [AppMode.work, AppMode.companion];
 
 /// One word per mode, for the startup switch.
 String appModeShortLabel(L10n l10n, AppMode mode) => switch (mode) {
