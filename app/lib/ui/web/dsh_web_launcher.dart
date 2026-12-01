@@ -76,6 +76,13 @@ final dshWebAccessProvider = Provider.autoDispose<DshWebAccess>((ref) {
       // not running on the Host.
       if (isLiveTunnel(connection)) return NoDshWeb(appL10n.remoteWebHostNotReady);
       return NoDshWeb(appL10n.webConnectHostFirst(ref.watch(hostNameProvider(host)) ?? appL10n.commonRemoteHost));
+    case HostKind.web:
+      // The server already serves DSH Web behind its own login page: the
+      // WebView keeps its own cookie store, so it asks for the account once.
+      final webHost = ref.watch(hostsProvider.select((s) => s.webById(host.id)));
+      final webName = ref.watch(hostNameProvider(host)) ?? appL10n.remoteHost;
+      if (webHost == null) return NoDshWeb(appL10n.webConnectHostFirst(webName));
+      return SshDshWeb(webHost.uri, webName);
     case HostKind.ssh:
       // Rebuild once the link connects (or reconnects to a new process).
       ref.watch(hostLinkStatusProvider(host));

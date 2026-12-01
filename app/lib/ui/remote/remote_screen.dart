@@ -11,6 +11,7 @@ import '../../runtime/runtime_state.dart';
 import '../../state/account_api.dart' show AccountProfile;
 import '../../state/app_info.dart';
 import '../../state/connection_state.dart';
+import '../../remote/web/web_host_config.dart';
 import '../../state/hosts_state.dart';
 import '../account/account_widgets.dart' show AccountAvatar;
 import '../common/app_dialog.dart';
@@ -30,6 +31,7 @@ import 'pairing_page.dart';
 import 'relay_credit.dart';
 import 'relay_login_sheet.dart';
 import 'ssh_host_form.dart';
+import 'web_host_form.dart';
 import 'session_backup_page.dart';
 
 /// 远程主机 (a list page): the computers and servers this phone can drive.
@@ -130,10 +132,19 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
     if (nothingHere && ref.read(activeHostProvider).isLocal) await _use(HostRef.ssh(saved.id));
   }
 
+  Future<void> _addWeb() async {
+    final saved = await Navigator.of(context).push<WebHostConfig>(
+      MaterialPageRoute(builder: (_) => const WebHostFormPage()),
+    );
+    if (saved == null || !mounted) return;
+    await _use(HostRef.web(saved.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
+    final web = ref.watch(hostsProvider.select((s) => s.web));
     final active = ref.watch(activeHostProvider);
     final (signedIn, refreshing) = ref.watch(
       relayAccountProvider.select((a) => (a.value?.signedIn ?? false, a.value?.refreshing ?? false)),
@@ -176,10 +187,29 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
           ],
         ),
         SettingsSection(
+          title: l10n.remoteConnectComputer,
+          footer: Text(l10n.remoteSshHostIntro),
+          children: [
+            for (final h in web)
+              _WebRow(
+                config: h,
+                active: active == HostRef.web(h.id),
+                onTap: () => unawaited(_use(HostRef.web(h.id))),
+                onEdit: () => push(WebHostFormPage(existing: h)),
+              ),
+            SettingsTile(
+              icon: AppIcons.add,
+              tinted: false,
+              subtitle: web.isEmpty ? l10n.remoteSshDirect : null,
+              onTap: () => unawaited(_addWeb()),
+            ),
+          ],
+        ),
+        SettingsSection(
           title: l10n.remoteConnectionSettings,
           children: [
             // Only meaningful once there is a host to come back to.
-            if (ssh.isNotEmpty || signedIn)
+            if (ssh.isNotEmpty || web.isNotEmpty || signedIn)
               SettingsSwitchTile(
                 key: const ValueKey('remote-auto-connect'),
                 spot: Spots.remoteAutoConnect,
@@ -500,6 +530,38 @@ class _SshRow extends ConsumerWidget {
       inMutuallyExclusiveGroup: true,
       child: SettingsTile(
         icon: hostKindIcon(HostKind.ssh),
+        tinted: false,
+        title: config.name,
+        subtitle: config.address,
+        onTap: onTap,
+        value: view == null ? null : _HostState(view),
+        trailing: _EdgeIconButton(
+          icon: const Icon(AppIcons.configure, size: 20),
+          tooltip: l10n.commonEdit,
+          onPressed: onEdit,
+        ),
+      ),
+    );
+  }
+}
+
+class _WebRow extends ConsumerWidget {
+  const _WebRow({required this.config, required this.active, required this.onTap, required this.onEdit});
+
+  final WebHostConfig config;
+  final bool active;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final view = active ? watchHostStatus(ref, HostRef.web(config.id)) : null;
+    return Semantics(
+      selected: active,
+      inMutuallyExclusiveGroup: true,
+      child: SettingsTile(
+        icon: hostKindIcon(HostKind.web),
         tinted: false,
         title: config.name,
         subtitle: config.address,

@@ -10,6 +10,8 @@ import '../remote/network_watch.dart';
 import '../remote/relay/relay_backend.dart';
 import '../remote/ssh/ssh_link.dart';
 import '../remote/ssh/ssh_transport.dart';
+import '../remote/web/web_host_config.dart';
+import '../remote/web/web_host_link.dart';
 import '../runtime/runtime_bridge.dart';
 import '../runtime/container_paths.dart';
 import 'workspaces_state.dart';
@@ -199,6 +201,20 @@ final sshLinkFactoryProvider = Provider<SshLinkFactory>(
   },
 );
 
+/// Builds the link for one Web host (address + account, no SSH).
+typedef WebLinkFactory = WebHostLink Function(Ref ref, WebHostConfig config);
+
+final webLinkFactoryProvider = Provider<WebLinkFactory>(
+  (ref) => (ref, config) {
+    final hosts = ref.read(hostsProvider.notifier);
+    return WebHostLink(
+      config: config,
+      loadCookie: () => hosts.loadWebCookie(config.id),
+      kicks: ref.read(networkKicksProvider),
+    );
+  },
+);
+
 /// The live link to a remote host; null for 本机 or an unknown host. Kept while
 /// something watches it (the active connection, a status row); closed after.
 final hostLinkProvider = Provider.autoDispose.family<HostLink?, HostRef>((ref, host) {
@@ -246,12 +262,25 @@ final hostLinkProvider = Provider.autoDispose.family<HostLink?, HostRef>((ref, h
         unawaited(link.close());
       });
       return link;
+    case HostKind.web:
+      // A new address (or a re-signed host) replaces the link; a rename does
+      // not, so the display name comes from the host list on every read.
+      final key = ref.watch(hostsProvider.select((s) => s.webById(host.id)?.connectionKey));
+      if (key == null) return null;
+      final config = ref.read(hostsProvider).webById(host.id)!;
+      final link = ref.read(webLinkFactoryProvider)(ref, config);
+      _observeRemoteLink(ref, link, host.kind);
+      ref.onDispose(() => unawaited(link.close()));
+      return link;
   }
 });
 
 // One connection episode includes its backoff and retries. A successful
 // application handshake closes it; native reconnects start a new episode.
 void _observeRemoteLink(Ref ref, HostLink link, HostKind kind) {
+  // Web hosts are the person's own server: no ledger entry, and no usage
+  // operation to settle.
+  if (kind == HostKind.web) return;
   var reachedReady = false;
   void Function(UsageOutcome, {UsageOperation? actual})? settle;
   final sub = link.statuses.listen((status) {
@@ -303,6 +332,7 @@ final hostNameProvider = Provider.autoDispose.family<String?, HostRef>((ref, hos
     HostKind.local => appL10n.commonThisPhone,
     HostKind.ssh => ref.watch(hostsProvider.select((s) => s.sshById(host.id)?.name)),
     HostKind.relay => ref.watch(relayAccountProvider.select((a) => a.value?.hostById(host.id)?.name)) ?? host.name,
+    HostKind.web => ref.watch(hostsProvider.select((s) => s.webById(host.id)?.name)) ?? host.name,
   };
 });
 
@@ -602,6 +632,12 @@ AsyncValue<HostConnection?> _connectionForHost(Ref ref, HostRef host) {
       if (!loaded) return const AsyncLoading();
       return ref.watch(remoteConnectionProvider(host));
     case HostKind.relay:
+      return ref.watch(remoteConnectionProvider(host));
+    case HostKind.web:
+      final known = ref.watch(hostsProvider.select((s) => !s.loaded || s.webById(host.id) != null));
+      if (!known) return ref.watch(localConnectionProvider);
+      final loaded = ref.watch(hostsProvider.select((s) => s.loaded));
+      if (!loaded) return const AsyncLoading();
       return ref.watch(remoteConnectionProvider(host));
   }
 }

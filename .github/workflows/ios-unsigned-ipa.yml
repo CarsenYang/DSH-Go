@@ -1,0 +1,88 @@
+# Builds an unsigned iOS IPA on a macOS runner and uploads it as an artifact.
+#
+# Why unsigned: TrollStore (巨魔) signs the app itself when it installs it, so
+# this job needs no Apple certificate, no provisioning profile, no secrets and
+# no paid developer account.
+#
+# How to use it:
+#   1. Actions → "iOS unsigned IPA" → Run workflow (pick the branch)
+#   2. Wait for the run, open it, download the "DSH-Go-unsigned-ipa" artifact
+#   3. Unzip it to get DSH-Go-unsigned.ipa and open that with TrollStore
+#
+# The app is built without the on-device engine: it connects to a remote DSH
+# (an SSH host, or a Web host added by address and account), which is all the
+# iPhone needs when DSH already runs on a server.
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ios-web-host']
+    paths:
+      - 'app/**'
+      - 'packages/**'
+      - '.github/workflows/ios-unsigned-ipa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      FLUTTER_VERSION: 3.47.7
+      FLUTTER_SHA256: dd9da574c3168460550117eb0e8dd0313ae934fabf64a82a6d557fff5fd1422e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter
+        run: |
+          archive="flutter_macos_arm64_${FLUTTER_VERSION}-stable.zip"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/$archive"
+          echo "$FLUTTER_SHA256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/$archive" -x 'flutter/bin/cache/artifacts/engine/android-*/*' -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve dependencies
+        run: |
+          flutter --version
+          python3 app/tool/l10n_merge.py --no-gen
+          cd app
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+
+      # No on-device engine is prepared here, so Xcode's embed phase skips it
+      # and the bundle stays small (remote hosts only).
+      - name: Build the app without signing
+        working-directory: app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package the unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="app/build/ios/iphoneos/Runner.app"
+          test -d "$APP"
+          rm -rf build-ipa
+          mkdir -p build-ipa/Payload
+          cp -R "$APP" build-ipa/Payload/Runner.app
+          # TrollStore signs on install; a signature here is the one thing it
+          # must not have to disagree with.
+          rm -rf build-ipa/Payload/Runner.app/_CodeSignature
+          (cd build-ipa && zip -qry ../DSH-Go-unsigned.ipa Payload)
+          ls -lh DSH-Go-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DSH-Go-unsigned-ipa
+          path: DSH-Go-unsigned.ipa
+          if-no-files-found: error

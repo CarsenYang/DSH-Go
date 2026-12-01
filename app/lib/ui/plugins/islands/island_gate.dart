@@ -44,6 +44,8 @@ bool islandHostAllowed(
 }) => switch (kind) {
   HostKind.relay => false,
   HostKind.ssh => true,
+  // A Web host is a full DSH behind its own login gateway, like SSH.
+  HostKind.web => true,
   HostKind.local => override || (reported == true && probed == RouteGuard.present),
 };
 
@@ -144,6 +146,11 @@ final islandHostUrlProvider = Provider.autoDispose.family<Uri?, HostRef>((ref, h
       return islandLaunchUri('http://127.0.0.1:$port', token);
     case HostKind.relay:
       return null;
+    case HostKind.web:
+      // The server already serves DSH Web at its own origin; the islands page
+      // rides that origin (and the session the WebView keeps for it).
+      final webHost = ref.watch(hostsProvider.select((s) => s.webById(host.id)));
+      return webHost?.uri;
   }
 });
 

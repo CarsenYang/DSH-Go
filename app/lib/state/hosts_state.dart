@@ -16,6 +16,7 @@ import '../remote/relay/webrtc_peer.dart';
 import '../remote/secret_store.dart';
 import '../remote/ssh/ssh_host_config.dart';
 import '../remote/ssh/ssh_transport.dart';
+import '../remote/web/web_host_config.dart';
 import 'sessions_state.dart';
 import 'read_list_epoch.dart';
 
@@ -24,8 +25,8 @@ export '../remote/ssh/ssh_transport.dart' show PresentedHostKey;
 export '../remote/relay/relay_backend.dart' show RelayHost, RelayTrust, RelayUser;
 export '../remote/ssh/ssh_host_config.dart';
 
-/// The three kinds of DSH host the app can talk to.
-enum HostKind { local, ssh, relay }
+/// The kinds of DSH host the app can talk to.
+enum HostKind { local, ssh, relay, web }
 
 /// Identifies a host: the on-device engine, a saved SSH host, or a relay
 /// (ds-harness-remote) device. Equality is by kind + id; [name] is only a
@@ -38,6 +39,9 @@ class HostRef {
   const HostRef.ssh(String id) : this._(HostKind.ssh, id);
 
   const HostRef.relay(String id, {String? name}) : this._(HostKind.relay, id, name);
+
+  /// A DSH that already runs behind an HTTP login gateway (address + account).
+  const HostRef.web(String id) : this._(HostKind.web, id);
 
   final HostKind kind;
   final String id;
@@ -58,6 +62,7 @@ class HostRef {
       return switch (map['kind']) {
         'ssh' => HostRef.ssh(id),
         'relay' => HostRef.relay(id, name: name is String ? name : null),
+        'web' => HostRef.web(id),
         _ => local,
       };
     } catch (_) {
@@ -80,6 +85,7 @@ String hostLabel(HostKind kind, String? name) => switch (kind) {
   HostKind.local => appL10n.commonThisPhone,
   HostKind.ssh => '${_short(name ?? appL10n.stateSshHost)} · SSH',
   HostKind.relay => appL10n.stateHostRemoteLabel(_short(name ?? appL10n.commonRemoteHost)),
+  HostKind.web => '${_short(name ?? appL10n.remoteHost)} · Web',
 };
 
 String _short(String name) {
@@ -95,9 +101,12 @@ final secretStoreProvider = Provider<SecretStore>((ref) => SecureSecretStore());
 // ── Saved SSH hosts ──────────────────────────────────────────────────────────
 
 class HostsState {
-  const HostsState({this.ssh = const [], this.loaded = false});
+  const HostsState({this.ssh = const [], this.web = const [], this.loaded = false});
 
   final List<SshHostConfig> ssh;
+
+  /// DSH servers reached by address and account through their login gateway.
+  final List<WebHostConfig> web;
   final bool loaded;
 
   SshHostConfig? sshById(String id) {
@@ -106,11 +115,19 @@ class HostsState {
     }
     return null;
   }
+
+  WebHostConfig? webById(String id) {
+    for (final h in web) {
+      if (h.id == id) return h;
+    }
+    return null;
+  }
 }
 
-/// Saved SSH hosts: configs in SharedPreferences, secrets in [SecretStore].
+/// Saved hosts: configs in SharedPreferences, secrets in [SecretStore].
 class HostsController extends Notifier<HostsState> {
   static const prefsKey = 'remote_ssh_hosts';
+  static const webPrefsKey = 'remote_web_hosts';
 
   SecretStore get _secrets => ref.read(secretStoreProvider);
   late Future<void> _loaded;
@@ -121,12 +138,13 @@ class HostsController extends Notifier<HostsState> {
     return const HostsState();
   }
 
-  /// Completes once the saved list has been read (writes wait for it, so an
+  /// Completes once the saved lists have been read (writes wait for it, so an
   /// early save can't clobber what's on disk).
   Future<void> get ready => _loaded;
 
   Future<void> _load() async {
     var hosts = const <SshHostConfig>[];
+    var web = const <WebHostConfig>[];
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(prefsKey);
@@ -134,14 +152,19 @@ class HostsController extends Notifier<HostsState> {
         final list = jsonDecode(raw);
         if (list is List) hosts = list.map(SshHostConfig.fromJson).whereType<SshHostConfig>().toList();
       }
+      final rawWeb = prefs.getString(webPrefsKey);
+      if (rawWeb != null) {
+        final list = jsonDecode(rawWeb);
+        if (list is List) web = list.map(WebHostConfig.fromJson).whereType<WebHostConfig>().toList();
+      }
     } catch (_) {
       // No preferences backend (tests) or a corrupt entry: start empty.
     }
-    state = HostsState(ssh: hosts, loaded: true);
+    state = HostsState(ssh: hosts, web: web, loaded: true);
   }
 
   Future<bool> _persist(List<SshHostConfig> hosts) async {
-    state = HostsState(ssh: List.unmodifiable(hosts), loaded: true);
+    state = HostsState(ssh: List.unmodifiable(hosts), web: state.web, loaded: true);
     try {
       final prefs = await SharedPreferences.getInstance();
       return await prefs.setString(prefsKey, jsonEncode([for (final h in hosts) h.toJson()]));
@@ -242,6 +265,63 @@ class HostsController extends Notifier<HostsState> {
     final host = state.sshById(id);
     if (host == null) return;
     await saveSsh(host.copyWith(hostKeyType: () => null, hostKeyFingerprint: () => null));
+  }
+
+  // ── Web hosts (address + account behind an HTTP login gateway) ──────────────
+
+  /// Adds or replaces [config]; with [cookie], stores the gateway session the
+  /// sign-in just minted. Returns the preferences write result.
+  Future<bool> saveWeb(WebHostConfig config, {String? cookie}) async {
+    await _loaded;
+    ref.read(readListCredentialEpochProvider.notifier).advance();
+    if (cookie != null && cookie.trim().isNotEmpty) {
+      try {
+        await _secrets.write(WebHostSecrets.cookieKey(config.id), cookie.trim());
+      } catch (_) {
+        return false;
+      }
+    }
+    final hosts = [...state.web];
+    final index = hosts.indexWhere((h) => h.id == config.id);
+    if (index >= 0) {
+      hosts[index] = config;
+    } else {
+      hosts.add(config);
+    }
+    return _persistWeb(hosts);
+  }
+
+  Future<bool> _persistWeb(List<WebHostConfig> hosts) async {
+    state = HostsState(ssh: state.ssh, web: List.unmodifiable(hosts), loaded: true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await prefs.setString(webPrefsKey, jsonEncode([for (final h in hosts) h.toJson()]));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The stored gateway session cookie value, or null when the person has to
+  /// sign in again.
+  Future<String?> loadWebCookie(String id) async {
+    try {
+      return await _secrets.read(WebHostSecrets.cookieKey(id));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Replaces the session cookie after a fresh sign-in.
+  Future<void> saveWebCookie(String id, String value) => _secrets.write(WebHostSecrets.cookieKey(id), value);
+
+  /// Removes the host and its session cookie; switches back to 本机 if active.
+  Future<void> removeWeb(String id) async {
+    await _loaded;
+    await _persistWeb([...state.web.where((h) => h.id != id)]);
+    try {
+      await _secrets.delete(WebHostSecrets.cookieKey(id));
+    } catch (_) {}
+    unawaited(ref.read(activeHostProvider.notifier).forget((h) => h == HostRef.web(id)));
   }
 }
 

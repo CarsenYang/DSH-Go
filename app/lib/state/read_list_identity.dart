@@ -218,6 +218,13 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
       if ((connection?.workingDirectory?.length ?? 0) > 4096) return null;
       final resolved = ref.watch(_resolvedDirectoriesProvider).observe(config.digest, connection);
       return ReadListIdentity.of([config.digest, resolved]);
+    case HostKind.web:
+      // The origin and the credential epoch: nothing derived from the session
+      // cookie or the account password.
+      final webHost = ref.watch(hostsProvider.select((s) => s.webById(selected.id)));
+      if (webHost == null) return null;
+      return ReadListIdentity.of(["web", webHost.baseUrl, epoch]);
+
     case HostKind.relay:
       final account = ref.watch(relayAccountProvider);
       if (account.isLoading || account.hasError) return null;
