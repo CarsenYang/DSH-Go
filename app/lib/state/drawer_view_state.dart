@@ -120,6 +120,7 @@ class DrawerView {
     this.folders = const [],
     this.sort = DrawerSort.activity,
     this.group = DrawerGroup.day,
+    this.groupChosen = false,
   });
 
   factory DrawerView.fromJson(Object? json) {
@@ -135,6 +136,7 @@ class DrawerView {
       ],
       sort: map['sort'] == 'created' ? DrawerSort.created : DrawerSort.activity,
       group: map['group'] == 'workspace' ? DrawerGroup.workspace : DrawerGroup.day,
+      groupChosen: map['groupChosen'] == true,
     );
   }
 
@@ -143,10 +145,15 @@ class DrawerView {
   final DrawerSort sort;
   final DrawerGroup group;
 
+  /// Whether the person picked [group]; until then the list groups by
+  /// workspace when the host has more than one, else by day.
+  final bool groupChosen;
+
   Map<String, Object?> toJson() => {
     'folders': [for (final f in folders) f.toJson()],
     'sort': sort.name,
     'group': group.name,
+    'groupChosen': groupChosen,
   };
 
   DrawerFolder? byId(String? id) {
@@ -163,11 +170,17 @@ class DrawerView {
       for (final id in f.sessionIds) id: f.id,
   };
 
-  DrawerView copyWith({List<DrawerFolder>? folders, DrawerSort? sort, DrawerGroup? group}) => DrawerView(
+  DrawerView copyWith({
+    List<DrawerFolder>? folders,
+    DrawerSort? sort,
+    DrawerGroup? group,
+    bool? groupChosen,
+  }) => DrawerView(
     loaded: loaded,
     folders: folders ?? this.folders,
     sort: sort ?? this.sort,
     group: group ?? this.group,
+    groupChosen: groupChosen ?? this.groupChosen,
   );
 }
 
@@ -376,7 +389,8 @@ class DrawerViewController extends Notifier<DrawerView> {
 
   Future<void> setSort(DrawerSort sort) => _update((view) => view.copyWith(sort: sort));
 
-  Future<void> setGroup(DrawerGroup group) => _update((view) => view.copyWith(group: group));
+  Future<void> setGroup(DrawerGroup group) =>
+      _update((view) => view.copyWith(group: group, groupChosen: true));
 
   /// Drops only confirmed deleted members, including the last session in a
   /// folder; unlike a guessed empty inventory this is authoritative.
@@ -751,7 +765,12 @@ List<DrawerBlock> drawerBlocks({
     for (final s in sorted)
       if (!folderOf.containsKey(s.sessionId) && !pinnedSet.contains(s.sessionId)) s,
   ];
-  if (view.group == DrawerGroup.workspace) {
+  // Nobody has chosen yet: split by workspace as soon as there is more than
+  // one, so a host with several workspaces reads as one block each.
+  final groupsByWorkspace = view.groupChosen
+      ? view.group == DrawerGroup.workspace
+      : {for (final s in loose) s.cwd ?? ''}.length > 1;
+  if (groupsByWorkspace) {
     // One block per workspace, in the order its newest conversation appears.
     final byCwd = <String, List<SessionSummary>>{};
     for (final s in loose) {

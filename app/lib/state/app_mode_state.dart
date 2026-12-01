@@ -35,7 +35,10 @@ class AppModeController extends Notifier<AppModeState> {
     var startup = AppMode.work;
     try {
       final prefs = await SharedPreferences.getInstance();
-      startup = AppMode.values.asNameMap()[prefs.getString(key)] ?? AppMode.work;
+      final stored = AppMode.values.asNameMap()[prefs.getString(key)];
+      // 酒馆 is not part of this build (no picker offers it); a choice stored
+      // by an older one must not open a mode that no longer exists.
+      startup = stored == AppMode.tavern ? AppMode.work : (stored ?? AppMode.work);
     } catch (_) {
       // No preferences backend (tests) or an unreadable store: 工作.
     }
@@ -44,10 +47,11 @@ class AppModeController extends Notifier<AppModeState> {
   }
 
   Future<void> setStartup(AppMode mode) async {
-    state = AppModeState(startup: mode, loaded: true);
+    final effective = mode == AppMode.tavern ? AppMode.work : mode;
+    state = AppModeState(startup: effective, loaded: true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, mode.name);
+      await prefs.setString(key, effective.name);
     } catch (_) {}
   }
 }
