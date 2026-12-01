@@ -15,6 +15,15 @@ class QuickPanelPrefs {
   /// engine or the dsh-go bridge, and a remote host runs neither.
   static const defaultItems = [DrawerDestination.remote, DrawerDestination.settings];
 
+  /// What 快捷入口 may list here.
+  static const offered = [
+    DrawerDestination.web,
+    DrawerDestination.remote,
+    DrawerDestination.settings,
+    DrawerDestination.settingsSearch,
+    DrawerDestination.features,
+  ];
+
   /// A left swipe over the chat opens the panel.
   final bool swipe;
 
@@ -50,7 +59,10 @@ class QuickPanelController extends Notifier<QuickPanelPrefs> {
         // An id no destination answers to (one that was removed) is dropped.
         items: stored == null
             ? QuickPanelPrefs.defaultItems
-            : {for (final id in stored) ?DrawerDestination.values.asNameMap()[id]}.toList(),
+            : [
+                for (final id in stored)
+                  if (DrawerDestination.values.asNameMap()[id] case final d? when QuickPanelPrefs.offered.contains(d)) d,
+              ],
       );
     } catch (_) {
       // No preferences backend: the defaults, for this run.

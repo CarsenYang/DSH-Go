@@ -599,15 +599,7 @@ final _pages = <SettingsPageMeta>[
     keywords: (l) => l.searchKwSharedLinks,
     links: const ['shared-links'],
   ),
-  // 主机
-  SettingsPageMeta(
-    SettingsPageId.engine,
-    title: (l) => l.hubSettingsEngine,
-    group: _hosts,
-    keywords: (l) => l.searchKwEngine,
-    freq: Freq.medium,
-    links: const ['engine'],
-  ),
+  // 主机. 本机引擎 has no row: this build has no on-device engine.
   SettingsPageMeta(
     SettingsPageId.remote,
     title: (l) => l.commonRemoteHost,
