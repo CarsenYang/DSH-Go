@@ -1993,9 +1993,16 @@ class ChatController extends Notifier<ChatState> {
     } catch (e) {
       if (!_currentOperation(operation)) return false;
       _finishMoving(operation, prompt.requestId);
-      if (e is! DshRemoteException || e.code != 'session/queue-item-not-found') {
-        state = state.copyWith(error: chatErrorText(e, action: appL10n.stateSendFailed));
+      if (e is DshRemoteException && e.code == 'session/queue-item-not-found') {
+        // Already read by the agent (an interjection that landed, or a queue
+        // item withdrawn elsewhere): nothing is waiting, so the optimistic
+        // bubble must not keep saying 「插话中」 for the rest of the session.
+        _pending = List.unmodifiable(_pending.where((p) => p.requestId != prompt.requestId));
+        state = state.copyWith(pending: _placePending());
+        _publish();
+        return false;
       }
+      state = state.copyWith(error: chatErrorText(e, action: appL10n.stateSendFailed));
       _publish();
       return false;
     }
