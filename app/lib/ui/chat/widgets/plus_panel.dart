@@ -145,7 +145,6 @@ class _PlusRoot extends ConsumerWidget {
       (AttachChoice(AttachSource.camera), AppIcons.camera, l10n.chatTakePhoto, 2),
       if (files) (AttachChoice(AttachSource.files), AppIcons.files, l10n.chatFile, 4),
       if (generate) (const GenerateChoice(), AppIcons.generateMedia, l10n.mediaGenerateTile, 6),
-      if (call) (const CallChoice(), AppIcons.call, l10n.speechCallTile, 1),
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,
